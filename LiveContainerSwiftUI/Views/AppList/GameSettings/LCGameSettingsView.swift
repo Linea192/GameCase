@@ -520,9 +520,10 @@ struct LCGameSettingsView: View {
     }
 
     /// 本页自有弹层是否在场（数据包导入 / 日志页 / 封面菜单与选图 /
-    /// 裁剪 / 恢复默认确认 / 封面错误提示）：在场即手柄让位——报控制
-    /// 中枢 covered token "main"，主页据此摘 handler；各分组子视图
-    /// 的弹层（选夹 / 确认 / 结果提示）由它们各自报 token
+    /// 裁剪 / 恢复默认确认 / 封面错误提示）：在场即报控制中枢
+    /// covered token "main"——covered 期间底下行输入全吞、B 只走关
+    /// 弹层动作；各分组子视图的弹层（选夹 / 确认 / 结果提示）由它
+    /// 们各自报 token
     private var mainCovered: Bool {
         datapackRequest != nil || logPresented || coverMenuPresented || confirmReset
             || photoPickerPresented || filePickerPresented || cropItem != nil || coverErrorPresented
@@ -663,10 +664,28 @@ struct LCGameSettingsView: View {
         }
         // 手柄控制接线：B 返回桥注册（子页开着先退子页、否则关页，
         // 与「‹ 游戏库」胶囊同一关页路）；本页自有弹层在场时报
-        // covered 让主页摘手柄 handler；子页在栈顶时报 subPageActive
-        // 让控制中枢吞掉移动 / 激活 / 调值。整表复位随页消失，下一
-        // 款游戏的设置页从干净状态重建。
+        // covered，控制中枢吞掉移动 / 激活 / 调值、B 只走关弹层动
+        // 作（见下 overlayDismissAction）；子页在栈顶时报
+        // subPageActive 让控制中枢吞掉移动 / 激活 / 调值。整表复位
+        // 随页消失，下一款游戏的设置页从干净状态重建。
         .onAppear {
+            // covered 时 B 的落点：关掉本页自有弹层中最上层的一层。
+            // 同一时刻至多一层在场（模态），顺序只作兜底：错误提示
+            // （最后弹、压在最上）→ 封面菜单 / 恢复默认确认（对话
+            // 框，B = 取消，安全向）→ 裁剪页（B = 放弃裁剪，与页内
+            // 「取消」同路）→ 选图 sheet（B = 取消选图）→ 日志页
+            // （B = 关查看）。数据包导入 sheet 与文件选择器不在此
+            // 列：导入有自己的完成 / 取消流，fileImporter 无程序化
+            // 关闭路径，B 对它们保持无动作。
+            gamepadControl.setOverlayDismissAction("main") {
+                if coverErrorPresented { coverErrorPresented = false; return true }
+                if coverMenuPresented { coverMenuPresented = false; return true }
+                if confirmReset { confirmReset = false; return true }
+                if cropItem != nil { cropItem = nil; return true }
+                if photoPickerPresented { photoPickerPresented = false; return true }
+                if logPresented { logPresented = false; return true }
+                return false
+            }
             gamepadControl.backAction = {
                 if advancedPushed {
                     advancedPushed = false

@@ -284,9 +284,19 @@ struct LCGameCheatsSectionView: View {
         .onAppear {
             reload()
             gamepadControl?.setCovered("cheats", cheatsCovered)
+            // covered 时 B 的落点（取消向，只关不执行）：删除确认 /
+            // 覆盖确认关掉、结果提示关掉；导入选文件是系统
+            // fileImporter，B 对它无动作
+            gamepadControl?.setOverlayDismissAction("cheats") {
+                if confirmDelete { confirmDelete = false; return true }
+                if confirmImportOverwrite { confirmImportOverwrite = false; return true }
+                if resultMessage != nil { resultMessage = nil; resultTitle = nil; return true }
+                return false
+            }
         }
         .onDisappear {
             gamepadControl?.setCovered("cheats", false)
+            gamepadControl?.setOverlayDismissAction("cheats", nil)
         }
         .onChange(of: cheatsCovered) { gamepadControl?.setCovered("cheats", $0) }
         .onChange(of: refreshToken) { _ in reload() }
@@ -326,7 +336,7 @@ struct LCGameCheatsSectionView: View {
         }
     }
 
-    /// 本组自己的弹层在场标记（设置页手柄让位用）
+    /// 本组自己的弹层在场标记（报控制中枢 covered 用）
     private var cheatsCovered: Bool {
         picking || confirmImportOverwrite || confirmDelete || resultMessage != nil
     }
