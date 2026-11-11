@@ -1340,7 +1340,9 @@ struct LCGameHomeView: View {
 
     /// 手柄提示条（手柄连着时才出现）：底部安全区上方的小胶囊，
     /// 竖屏避开底部开始栏（浮在其上方）、横屏贴底。样式照安装
-    /// 胶囊的两分支（iOS 26 玻璃 / 半透明黑回退）。
+    /// 胶囊的两分支（iOS 26 玻璃 / 半透明黑回退）。横屏底边距只留
+    /// 安全区 + 1：信息区状态行在它上方、原 +10 时两行贴得太近，
+    /// 下移 9pt 拉开（到安全区上沿为止，不压安全区）；竖屏不动。
     private var gamepadHintBar: some View {
         VStack {
             Spacer()
@@ -1364,7 +1366,7 @@ struct LCGameHomeView: View {
                         .overlay(Capsule().strokeBorder(LCGameTheme.chipBorder, lineWidth: 1))
                 }
             }
-            .padding(.bottom, isLandscapeLayout ? safeAreaInsets.bottom + 10 : safeAreaInsets.bottom + 76)
+            .padding(.bottom, isLandscapeLayout ? safeAreaInsets.bottom + 1 : safeAreaInsets.bottom + 76)
         }
         .allowsHitTesting(false)
     }
