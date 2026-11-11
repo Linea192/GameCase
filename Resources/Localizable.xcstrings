@@ -16441,19 +16441,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "D-Pad: Select · A: Start"
+            "value": "D-Pad: Select · A: Start · X: Settings · Y: Controllers"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "方向键选择 · A 开始"
+            "value": "方向键选择 · A 开始 · X 设置 · Y 手柄"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "D-Pad: Selecionar · A: Iniciar"
+            "value": "D-Pad: Selecionar · A: Iniciar · X: Configurações · Y: Controles"
           }
         }
       }
@@ -36297,6 +36297,98 @@
           "stringUnit": {
             "state": "translated",
             "value": "Início"
+          }
+        }
+      }
+    },
+    "lc.controllers.hintBack": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voltar"
+          }
+        }
+      }
+    },
+    "lc.controllers.hintMove": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在游戏之间移动"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move between games"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover entre os jogos"
+          }
+        }
+      }
+    },
+    "lc.controllers.hintStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始游戏"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start game"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar jogo"
+          }
+        }
+      }
+    },
+    "lc.controllers.onController": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在手柄上"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the controller"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No controle"
           }
         }
       }
