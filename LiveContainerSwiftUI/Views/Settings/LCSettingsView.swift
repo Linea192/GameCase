@@ -202,9 +202,12 @@ struct LCSettingsView: View {
                 // 背景框（分段控件背后的卡面）改正圆角并贴合高度：
                 // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
                 // 填充随现有卡面色、深浅两模式同色口径），行内边距
-                // 收到与邻近行一致的最小值，不留多余上下空白。分段
-                // 控件本体仍是系统原生渲染，不动。
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                // 收到与邻近行一致的最小值，不留多余上下空白。四边
+                // 留白统一同一个数（6）：左右原为 16、与上下 6 不一
+                // 致，轨道到胶囊左右明显比上下宽，一并收至 6；胶囊
+                // 仍占满整行宽、高不变。分段控件本体仍是系统原生
+                // 渲染，不动。
+                .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)

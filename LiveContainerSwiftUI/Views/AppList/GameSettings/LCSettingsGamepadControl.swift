@@ -161,12 +161,19 @@ extension EnvironmentValues {
 
 // MARK: - 可聚焦行修饰器
 
-/// 焦点环与页面视觉同语言：奶油描边（1.5pt、圆角 10）+ 同色极淡
-/// 垫底，不放大、不位移（与库焦点的缩放定版互不相干——那是库卡片
-/// 的语言，设置行照 NX 行语言只做描边指示）。环只在 inputArmed 且
-/// 本行聚焦时出现。registrationKey 变化时重注册：名单类行（Mod /
-/// 金手指条目）的闭包捕获的是行数据快照，数据一变就换新闭包，
-/// 避免拿旧快照执行动作。
+/// 焦点环与页面视觉同语言：奶油描边（1.5pt）+ 同色极淡垫底，不放
+/// 大、不位移（与库焦点的缩放定版互不相干——那是库卡片的语言，设
+/// 置行照 NX 行语言只做描边指示）。环只在 inputArmed 且本行聚焦时
+/// 出现。registrationKey 变化时重注册：名单类行（Mod / 金手指条
+/// 目）的闭包捕获的是行数据快照，数据一变就换新闭包，避免拿旧快
+/// 照执行动作。
+/// 几何口径（2026-11-11 修）：环不贴行 bounds——描边若落在内容边
+/// 界线上，笔画内半幅会压住标题首字与控件边缘。环 = 行 bounds 统
+/// 一外扩（横 10 / 纵 5）：各分组卡片内容边距同为 18、注册行同为
+/// 满宽，外扩后每行的环左右缘落在「卡内容边距线外 10pt」的同一
+/// 条线上；纵向与行内容留 5pt 间隙（卡内行距 14 > 2×5、金手指条
+/// 目行上下邻接内容距行缘 >5，均不侵邻行），框高随行实际高度走；
+/// 圆角 15 与外扩量同心折算（原行圆角 10 + 5）。
 private struct LCSettingsFocusableModifier: ViewModifier {
     @ObservedObject var control: LCSettingsGamepadControl
     let rowID: String
@@ -182,6 +189,11 @@ private struct LCSettingsFocusableModifier: ViewModifier {
             : UIColor(red: 0.66, green: 0.47, blue: 0.16, alpha: 1)
     })
 
+    /// 焦点环相对行 bounds 的统一外扩量与圆角（见类型注释的几何口径）
+    private static let focusOutsetX: CGFloat = 10
+    private static let focusOutsetY: CGFloat = 5
+    private static let focusCornerRadius: CGFloat = 15
+
     private var isFocused: Bool {
         control.inputArmed && control.focusedID == rowID
     }
@@ -190,14 +202,18 @@ private struct LCSettingsFocusableModifier: ViewModifier {
         content
             .background {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
                         .fill(Self.focusCream.opacity(0.08))
+                        .padding(.horizontal, -Self.focusOutsetX)
+                        .padding(.vertical, -Self.focusOutsetY)
                 }
             }
             .overlay {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
                         .strokeBorder(Self.focusCream, lineWidth: 1.5)
+                        .padding(.horizontal, -Self.focusOutsetX)
+                        .padding(.vertical, -Self.focusOutsetY)
                         .allowsHitTesting(false)
                 }
             }

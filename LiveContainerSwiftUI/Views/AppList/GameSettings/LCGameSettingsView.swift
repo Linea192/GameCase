@@ -188,6 +188,32 @@ private struct LCNXShellButtonStyle: ButtonStyle {
     }
 }
 
+/// 恢复默认钮专用平整样式（2026-11-11 用户口径）：该钮原走
+/// LCNXShellButtonStyle 的玻璃分支，在页里读作一颗带渐变高光的大
+/// 胶囊，与同页其它背景框不统一。本样式取消玻璃：填充 / 描边 /
+/// 圆角与同页 sectionCard 完全同口径（surface 填充、hairline 1pt
+/// 描边、圆角 16 的圆角矩形），按下态以 0.08 平色压暗代替玻璃反
+/// 馈；字体（14 semibold）、内距与 minHeight 44 与原钮一致，文字
+/// 与行为不变，深浅两模式同口径（surface / hairline 本就双色定义）。
+private struct LCNXFlatButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundColor(.primary)
+            .background(LCNXColor.surface, in: RoundedRectangle(cornerRadius: 16))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(LCNXColor.hairline, lineWidth: 1)
+            }
+    }
+}
+
 /// NX CreamSwitch 移植：46×28 奶油轨开关。NX 用本地 shown 态驱动钮位
 /// 动画（外部值变化时 onChange 同步），本版同法；动画曲线 NX 为
 /// .snappy（iOS 17+），部署目标 iOS 15，用等效 spring 代（报告注明）。
@@ -1414,8 +1440,9 @@ struct LCGameSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    /// NX 的恢复默认块（ShellButtonStyle fills + 其下注文 12.5 白 0.45，
-    /// spacing 10）移植；确认对话框沿用既有（body 的 confirmationDialog）
+    /// NX 的恢复默认块（满宽钮 + 其下注文 12.5 白 0.45，spacing 10）
+    /// 移植；钮样式改用 LCNXFlatButtonStyle 去玻璃平整化（见该样式
+    /// 注释）；确认对话框沿用既有（body 的 confirmationDialog）
     private var resetRow: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
@@ -1423,7 +1450,7 @@ struct LCGameSettingsView: View {
             } label: {
                 Text("lc.gameSettings.resetDefaults".loc)
             }
-            .buttonStyle(LCNXShellButtonStyle())
+            .buttonStyle(LCNXFlatButtonStyle())
             .lcSettingsFocusable(control: gamepadControl, rowID: "reset", order: 6000, activate: {
                 confirmReset = true
             })
