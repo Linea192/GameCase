@@ -20,6 +20,7 @@
 #import "Tweaks/Tweaks.h"
 #import "Localization.h"
 #import <CoreImage/CoreImage.h>
+#import <GameController/GameController.h>
 #import <QuartzCore/QuartzCore.h>
 #include <mach-o/ldsyms.h>
 
@@ -605,6 +606,9 @@ static UIImage *LCQBHouseImage(CGFloat side, CGFloat alpha, CGFloat lineWidth) {
 - (void)collapseFromOutsideTap;
 - (void)relayoutForBounds:(CGRect)bounds;
 - (void)screenSizeMayHaveChanged;
+- (void)returnToLibrary;
+/// 手柄 HOME 键回库监听（客体进程内，随 LCQuickBarInstall 一并安装）
+- (void)installGamepadHomeReturn;
 @end
 
 @interface LCQBRootView : UIView
@@ -701,6 +705,13 @@ static void *LCQBWindowBoundsContext = &LCQBWindowBoundsContext;
     CGPoint _dragAnchorPoint; // 拖动锚点（场景坐标），与 _dragStartFrame 成对
     CGRect _dragStartFrame;
     BOOL _dragAnchored;
+
+    // 手柄 HOME 键回库：已挂 pressedChangedHandler 的手柄（断开时移除）、
+    // 连接/断开通知的观察令牌（必须持有，否则观察随令牌释放失效），
+    // 以及回库触发后的防重入闩（进程随回库重拉，闩无需复位）
+    NSMutableSet<GCController *> *_homeWatchedControllers;
+    NSMutableArray<id<NSObject>> *_homeNotificationObservers;
+    BOOL _homeReturnFired;
 }
 
 + (instancetype)sharedHandler {
@@ -1260,6 +1271,72 @@ static void *LCQBWindowBoundsContext = &LCQBWindowBoundsContext;
     [self collapseAnimated]; // 其 completion 补跑待办重排
 }
 
+#pragma mark 手柄 HOME 键回库
+
+// 监听点在客体进程内（本 handler 随 LCQuickBarInstall 只在客体侧安装，
+// SideStore 会话不装，与快捷栏同一门控）。给每只已连接手柄的
+// extendedGamepad.buttonHome 挂 pressedChangedHandler：只认按下边沿
+// （该 handler 只在状态变化时回调，pressed==YES 的回调即按下边沿），
+// 触发走与快捷栏回库钮完全相同的
+// -[LCQuickBarHandler returnToLibrary] 入口（veil/重拉原语都在里面），
+// 本节不另写任何退出逻辑。
+// 注意：buttonHome 在 iOS 15+ 的 GCExtendedGamepad 上以按钮形式暴露；
+// 目标系统若在系统层（如游戏模式）先行拦截 HOME，handler 收不到边沿，
+// 届时以真机表现为准再议（PR 已注明）。
+// 不用 extendedGamepad.valueChangedHandler（整表回调会与客体引擎自己的
+// 手柄读取互相覆盖），pressedChangedHandler 是单按钮级、互不干扰。
+- (void)installGamepadHomeReturn {
+    _homeWatchedControllers = [NSMutableSet set];
+    _homeNotificationObservers = [NSMutableArray array];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __weak LCQuickBarHandler *weakSelf = self;
+    [_homeNotificationObservers addObject:
+        [center addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) {
+            [weakSelf watchControllerIfNeeded:(GCController *)note.object];
+        }]];
+    [_homeNotificationObservers addObject:
+        [center addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) {
+            [weakSelf unwatchController:(GCController *)note.object];
+        }]];
+    // 安装时已连接的手柄先挂上；游戏启动后中途连接的靠上面的通知跟进
+    for (GCController *controller in GCController.controllers) {
+        [self watchControllerIfNeeded:controller];
+    }
+    // 无线手柄的发现由系统/客体驱动，这里不主动 startWirelessControllerDiscovery，
+    // 避免在客体进程里多一份发现会话；已配对连接的手柄都会走 DidConnect 通知。
+}
+
+- (void)watchControllerIfNeeded:(GCController *)controller {
+    if (!controller || [_homeWatchedControllers containsObject:controller]) return;
+    GCControllerButtonInput *homeButton = controller.extendedGamepad.buttonHome;
+    if (!homeButton) return; // 无扩展档案/无 HOME 键的手柄（如 micro 档案）跳过
+    [_homeWatchedControllers addObject:controller];
+    __weak LCQuickBarHandler *weakSelf = self;
+    homeButton.pressedChangedHandler = ^(GCControllerButtonInput *button, float value, BOOL pressed) {
+        if (!pressed) return; // 只认按下边沿，松开不动作、按住不连发
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf gamepadHomePressed];
+        });
+    };
+}
+
+- (void)unwatchController:(GCController *)controller {
+    if (!controller || ![_homeWatchedControllers containsObject:controller]) return;
+    controller.extendedGamepad.buttonHome.pressedChangedHandler = nil;
+    [_homeWatchedControllers removeObject:controller];
+}
+
+- (void)gamepadHomePressed {
+    // 防重入：returnToLibrary 内部已有 _returning 守卫，这里再加一层闩，
+    // 保证多只手柄同帧按下、或 veil 动画进行中的后续边沿都被吞掉
+    if (_homeReturnFired || _returning) return;
+    _homeReturnFired = YES;
+    NSLog(@"[LCBootstrap][quickbar] 手柄 HOME 键，自拉起宿主 UI");
+    [self returnToLibrary];
+}
+
 #pragma mark 回库
 
 - (void)returnToLibrary {
@@ -1335,6 +1412,9 @@ static void LCQuickBarInstall(void) {
         }];
     });
     LCQuickBarHandler *handler = [LCQuickBarHandler sharedHandler];
+    // 手柄 HOME 键回库：与快捷栏同址安装（本函数只在客体进程、非
+    // SideStore 会话调用，门控天然一致）
+    [handler installGamepadHomeReturn];
     [NSNotificationCenter.defaultCenter addObserver:handler
                                            selector:@selector(sceneDidActivate:)
                                                name:UISceneDidActivateNotification
