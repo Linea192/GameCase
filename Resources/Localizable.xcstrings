@@ -37169,6 +37169,12 @@
             "state": "translated",
             "value": "Segure B para voltar"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "B를 길게 눌러 돌아가기"
+          }
         }
       }
     },
@@ -37424,6 +37430,12 @@
             "state": "translated",
             "value": "Voltar"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "뒤로"
+          }
         }
       }
     },
@@ -37446,6 +37458,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mover entre os jogos"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 간 이동"
           }
         }
       }
@@ -37470,6 +37488,12 @@
             "state": "translated",
             "value": "Iniciar jogo"
           }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "게임 시작"
+          }
         }
       }
     },
@@ -37492,6 +37516,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No controle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "컨트롤러에서"
           }
         }
       }
