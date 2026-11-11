@@ -933,6 +933,15 @@ struct LCGameHomeView: View {
         gamepadNav.onSettingsConfirm = { settingsGamepadControl.activate() }
         gamepadNav.onSettingsBack = { settingsGamepadControl.back() }
         syncPanelBackHold()
+        syncHoldRepeatArmed()
+    }
+
+    /// 横屏牌组连滚总闸：横屏在场、且没有触摸拖动 / 动量滚动接管
+    /// 时才开——手势优先沿用 carouselDragging /
+    /// carouselMomentumActive 两个现行状态，不另起冲突状态；关闸
+    /// 时输入层立即停拍
+    private func syncHoldRepeatArmed() {
+        gamepadNav.holdRepeatArmed = isLandscapeLayout && !carouselDragging && !carouselMomentumActive
     }
 
     /// 测试子页的 B 长按口径同步：返回桥说要长按（测试子页在最前）
@@ -1332,6 +1341,15 @@ struct LCGameHomeView: View {
         }
         .onChange(of: controllerBackBridge.backHoldRequired) { _ in
             syncPanelBackHold()
+        }
+        .onChange(of: isLandscapeLayout) { _ in
+            syncHoldRepeatArmed()
+        }
+        .onChange(of: carouselDragging) { _ in
+            syncHoldRepeatArmed()
+        }
+        .onChange(of: carouselMomentumActive) { _ in
+            syncHoldRepeatArmed()
         }
         .onChange(of: safeSize) { newSize in
             isLandscapeLayout = newSize.width > newSize.height
@@ -3164,8 +3182,10 @@ enum LCGamepadNavMode {
 /// 收起提示条与焦点缩放）。全仓只有本类装 valueChangedHandler
 /// （手柄页的按键测试是轮询读值），不存在抢占。
 /// 摇杆防抖：触发阈值 0.55、取主导轴向定格方向，回中到 0.3 以内
-/// 才重新武装——推住不连发、推一次只动一格。十字键同样只认按下
-/// 边沿；v1 不做十字键长按连发。
+/// 才重新武装——离散步进推住不连发、推一次只动一格；十字键同样
+/// 只认按下边沿。唯一例外是横屏牌组连滚（见 updateHoldRepeat）：
+/// 摇杆推满（≥0.9）或十字键横向按住时按 0.3s / 卡续步，且只在
+/// 主页开闸（横屏、无触摸接管）时成立。
 final class LCGamepadNavHandler: ObservableObject {
     @Published private(set) var hasController = false
 
@@ -3190,6 +3210,31 @@ final class LCGamepadNavHandler: ObservableObject {
     var panelBackHoldDuration: TimeInterval = 0
     private var panelBDown = false
     private var panelBackWorkItem: DispatchWorkItem?
+
+    /// 摇杆「推满」阈值（主导轴分量）：达到此值才算推满、才可能
+    /// 连滚；0.55（离散步进触发）到 0.9 之间维持现行定格不连发
+    static let stickFullDeflection: Float = 0.9
+    /// 连滚节拍（秒 / 卡）：与牌组一卡切换动画时长（deckAnimation
+    /// 0.3s）同值——每拍步进一卡、上一卡的动画恰好落定，刚性列车
+    /// 逐卡匀速通过；松开即停拍，不补动量，最后在途的一卡动画
+    /// 自己落到整卡位置
+    static let holdRepeatInterval: TimeInterval = 0.3
+    /// 连滚总闸（主页维护）：横屏牌组在场、且无触摸拖动 / 动量
+    /// 滚动接管时才开（见主页 syncHoldRepeatArmed）；关闸即停拍
+    var holdRepeatArmed = false {
+        didSet {
+            if !holdRepeatArmed {
+                stopHoldRepeat()
+            }
+        }
+    }
+    private var holdRepeatTimer: Timer?
+    private var holdRepeatDirection: LCGamepadNavDirection?
+    /// 摇杆在定格方向上是否仍推满（连滚判据，handleStick 每帧现算）
+    private var stickFullDirection: LCGamepadNavDirection?
+    /// 十字键当前按住的横向（连滚判据，handle 每帧现算；左右同按
+    /// 互相抵消）
+    private var dpadHeldDirection: LCGamepadNavDirection?
 
     private(set) var mode: LCGamepadNavMode = .library
 
@@ -3234,6 +3279,9 @@ final class LCGamepadNavHandler: ObservableObject {
         stickDirection = nil
         panelBDown = false
         cancelPanelBackTimer()
+        stickFullDirection = nil
+        dpadHeldDirection = nil
+        stopHoldRepeat()
     }
 
     private func refreshConnection() {
@@ -3262,6 +3310,9 @@ final class LCGamepadNavHandler: ObservableObject {
         stickDirection = nil
         panelBDown = false
         cancelPanelBackTimer()
+        stickFullDirection = nil
+        dpadHeldDirection = nil
+        stopHoldRepeat()
     }
 
     private func handle(_ gamepad: GCExtendedGamepad) {
@@ -3274,9 +3325,14 @@ final class LCGamepadNavHandler: ObservableObject {
         guard isActive else {
             return
         }
+        // 十字键横向按住状态每帧现算（连滚判据；左右同按抵消）
+        let leftHeld = gamepad.dpad.left.isPressed
+        let rightHeld = gamepad.dpad.right.isPressed
+        dpadHeldDirection = leftHeld == rightHeld ? nil : (leftHeld ? .left : .right)
         if mode == .panel {
             // 手柄页打开：只路由 B 返回，其余键一律不落主页
             handlePanelBack(gamepad.buttonB.isPressed)
+            updateHoldRepeat()
             return
         }
         if edge("dpad.up", gamepad.dpad.up.isPressed) { routeDirection(.up) }
@@ -3289,11 +3345,54 @@ final class LCGamepadNavHandler: ObservableObject {
             // （开页的 X 已在切模式时清边沿，不会漏进来补发）
             if edge("buttonA", gamepad.buttonA.isPressed) { onSettingsConfirm?() }
             if edge("buttonB", gamepad.buttonB.isPressed) { onSettingsBack?() }
+            updateHoldRepeat()
             return
         }
         if edge("buttonA", gamepad.buttonA.isPressed) { onConfirm?() }
         if edge("buttonX", gamepad.buttonX.isPressed) { onSettingsKey?() }
         if edge("buttonY", gamepad.buttonY.isPressed) { onControllersKey?() }
+        updateHoldRepeat()
+    }
+
+    /// 横屏牌组连滚的判据汇总与节拍驱动（library 模式限定）：摇杆
+    /// 在定格方向上推满（≥0.9）、或十字键左 / 右按住不松，任一成
+    /// 立即按 holdRepeatInterval 一拍一步续走 onMove——步进仍走
+    /// 现行 gamepadMove → setFocusFromDeck 的逐卡机制（到首 / 末
+    /// 张由步进自身的边界钳制停住）。判据消失（松开 / 回中 / 未
+    /// 推满）、切模式、或主页关闸（竖屏 / 触摸拖动 / 动量接管）
+    /// 即停拍；停拍不补动量，在途的一卡动画落到整卡为止。
+    private func updateHoldRepeat() {
+        guard mode == .library, holdRepeatArmed, isActive,
+              let direction = stickFullDirection ?? dpadHeldDirection,
+              direction == .left || direction == .right else {
+            stopHoldRepeat()
+            return
+        }
+        if holdRepeatDirection == direction, holdRepeatTimer != nil {
+            return
+        }
+        startHoldRepeat(direction)
+    }
+
+    private func startHoldRepeat(_ direction: LCGamepadNavDirection) {
+        stopHoldRepeat()
+        holdRepeatDirection = direction
+        let timer = Timer(timeInterval: Self.holdRepeatInterval, repeats: true) { [weak self] _ in
+            guard let self, self.mode == .library, self.holdRepeatArmed, self.isActive,
+                  self.holdRepeatDirection == direction else {
+                self?.stopHoldRepeat()
+                return
+            }
+            self.routeDirection(direction)
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        holdRepeatTimer = timer
+    }
+
+    private func stopHoldRepeat() {
+        holdRepeatTimer?.invalidate()
+        holdRepeatTimer = nil
+        holdRepeatDirection = nil
     }
 
     /// 方向事件按模式分流（十字键与摇杆共用）：library 全向投
@@ -3360,13 +3459,19 @@ final class LCGamepadNavHandler: ObservableObject {
         let x = stick.xAxis.value
         let y = stick.yAxis.value
         let magnitude = max(abs(x), abs(y))
-        if stickDirection != nil {
-            // 已定格：等摇杆回到近中心才重新武装，推住不连发
+        if let latched = stickDirection {
+            // 已定格：等摇杆回到近中心才重新武装，推住不连发（离散
+            // 步进不变）；连滚判据单独现算——定格方向上的分量推满
+            // （≥0.9）才算推满，未推满 / 滑向反侧即撤
             if magnitude < 0.3 {
                 stickDirection = nil
+                stickFullDirection = nil
+            } else {
+                stickFullDirection = Self.fullDirection(latched, x: x, y: y)
             }
             return
         }
+        stickFullDirection = nil
         guard magnitude > 0.55 else {
             return
         }
@@ -3375,6 +3480,19 @@ final class LCGamepadNavHandler: ObservableObject {
             : (y > 0 ? .up : .down)
         stickDirection = direction
         routeDirection(direction)
+        // 定格同帧若已推满，连滚判据即刻成立（handle 末尾汇总）
+        stickFullDirection = Self.fullDirection(direction, x: x, y: y)
+    }
+
+    /// 定格方向上的分量是否推满（≥ stickFullDeflection）：推满回
+    /// 该方向，否则 nil
+    private static func fullDirection(_ direction: LCGamepadNavDirection, x: Float, y: Float) -> LCGamepadNavDirection? {
+        switch direction {
+        case .left: return x <= -stickFullDeflection ? .left : nil
+        case .right: return x >= stickFullDeflection ? .right : nil
+        case .up: return y >= stickFullDeflection ? .up : nil
+        case .down: return y <= -stickFullDeflection ? .down : nil
+        }
     }
 }
 
