@@ -4,13 +4,26 @@
 //
 //  手柄页：复刻 NX2Apple 壳 ControllersView 的结构、视觉与文案（主页手柄胶囊点开，
 //  sheet 呈现）。组成：页题 + 关闭钮、已连接手柄卡（玩家号 / 名称 / 电量片）、
-//  空状态卡、「按钮」分组（按键测试入口 → 实时按键测试）。
+//  空状态卡、「按钮」分组（按键测试入口 → 实时按键测试）、「在手柄上」分工说明区。
 //  未搬入的部分及原因见 PR #5 报告：按键映射（壳侧映射表由客体引擎消费，LC 宿主
-//  没有对应落点）、「手柄操作」提示（那是壳内手柄导航的说明，LC 游戏库只有触控）。
+//  没有对应落点；用户已拍板不做）。
+//  手柄控制宿主界面的分工（与 NX2 壳同口径，输入层在 LCGameHomeView 的
+//  LCGamepadNavHandler）：十字键 / 左摇杆移动、A 开始游戏、B 返回、X 游戏
+//  设置、Y 手柄页。本页打开时 handler 切 panel 模式只路由 B：先经
+//  LCControllerPanelBackBridge 问本页（测试子页开着先退回列表），再关本页。
 //
 
 import SwiftUI
 import GameController
+
+/// 手柄页的 B 键返回桥（主页 LCGameHomeView 持有并注入）：主页的手柄
+/// 输入层在手柄页打开时切 panel 模式，B 先问本桥——手柄页注册的动作
+/// 消费了（测试子页开着 → 退回手柄列表）就不再关页；没人消费，主页
+/// 才关掉手柄页。本页已在手柄页内，Y 不经本桥、恒空操作。
+final class LCControllerPanelBackBridge: ObservableObject {
+    /// 返回 true = 本页已消费这次 B（调用方不要再关页）
+    var backAction: (() -> Bool)?
+}
 
 struct LCControllersView: View {
     @ObservedObject var monitor: LCControllerMonitor
@@ -18,6 +31,9 @@ struct LCControllersView: View {
     /// 呈现，dismiss 环境无效，关闭走此回调；nil = sheet 呈现，用
     /// dismiss 关闭，与原来一致。
     var onClose: (() -> Void)? = nil
+    /// B 键返回桥（主页注入，见类注释）；nil 时 B 在本页无手柄落点，
+    /// 与此前一致（关闭只走触控）。
+    var backBridge: LCControllerPanelBackBridge? = nil
     @Environment(\.dismiss) private var dismiss
     /// 当前是否 floating 侧面板形态（宿主按当前形态现置）：整屏
     /// 形态下本页要自己垫顶部安全区（见 body 的 topContentPad），
@@ -126,6 +142,22 @@ struct LCControllersView: View {
         .padding(.top, topContentPad)
         .background(Self.background.ignoresSafeArea())
         .foregroundStyle(.primary)
+        .onAppear {
+            // B 键返回桥注册：测试子页开着时 B 先退回本页列表（消费），
+            // 列表态不消费、由主页关页。注销随页消失，避免主页拿着
+            // 已失效页面的动作。
+            let showTestBinding = $showTest
+            backBridge?.backAction = {
+                if showTestBinding.wrappedValue {
+                    showTestBinding.wrappedValue = false
+                    return true
+                }
+                return false
+            }
+        }
+        .onDisappear {
+            backBridge?.backAction = nil
+        }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in
             batteryTick += 1
             batteryObserver.sync()
@@ -177,6 +209,7 @@ struct LCControllersView: View {
                     controllerCard
                 }
                 buttonsSection
+                onControllerSection
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -338,6 +371,68 @@ struct LCControllersView: View {
             .buttonStyle(.plain)
         }
     }
+
+    // MARK: 「在手柄上」分工说明（NX ControllersView 同名区，写落地后的真实分工）
+
+    /// 行集与 LCGamepadNavHandler 的实际路由逐项一致：移动（十字键与
+    /// 左摇杆同义，只列十字键字形）、A 开始聚焦游戏、B 返回（子页退
+    /// 一层 / 关弹层）、X 聚焦游戏的设置页、Y 手柄页（本页内为空操作，
+    /// 行描述的是库界面的动作，与 NX 本页同款呈现）。
+    private var onControllerSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("lc.controllers.onController".loc)
+                .font(.system(size: 11.5, weight: .semibold))
+                .tracking(1.6)
+                .foregroundStyle(.primary.opacity(0.55))
+            VStack(alignment: .leading, spacing: 15) {
+                hintRow {
+                    Image(systemName: "dpad")
+                        .font(.system(size: 15))
+                        .frame(width: 30, height: 30)
+                } label: {
+                    Text("lc.controllers.hintMove".loc)
+                }
+                hintRow {
+                    keyChip("A")
+                } label: {
+                    Text("lc.controllers.hintStart".loc)
+                }
+                hintRow {
+                    keyChip("B")
+                } label: {
+                    Text("lc.controllers.hintBack".loc)
+                }
+                hintRow {
+                    keyChip("X")
+                } label: {
+                    Text("lc.gameHome.gameSettings".loc)
+                }
+                hintRow {
+                    keyChip("Y")
+                } label: {
+                    Text("lc.controllers.title".loc)
+                }
+            }
+        }
+    }
+
+    private func hintRow<Glyph: View, Label: View>(@ViewBuilder glyph: () -> Glyph, @ViewBuilder label: () -> Label) -> some View {
+        HStack(spacing: 14) {
+            glyph()
+                .foregroundStyle(.primary.opacity(0.75))
+            label()
+                .font(.system(size: 14.5))
+                .foregroundStyle(.primary.opacity(0.85))
+        }
+    }
+
+    /// 字母键字形片（NX 同款：圆角方片 + 描边 + 字母）
+    private func keyChip(_ letter: String) -> some View {
+        Text(letter)
+            .font(.system(size: 12.5, weight: .bold))
+            .frame(width: 30, height: 30)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.3), lineWidth: 1.2))
+    }
 }
 
 // MARK: - 手柄电量观察（KVO 订阅 GCDeviceBattery.batteryLevel）
@@ -395,21 +490,23 @@ private final class LCBatteryObserver: ObservableObject {
 
 // MARK: - 按键测试（NX ButtonTestView 的行为复刻：按键亮起、摇杆移动、扳机填充）
 
+/// 按键测试的一帧快照（测试页轮询填充、Pro 演示图只读呈现）。摇杆
+/// 偏移已按屏幕方向存（refresh 里对轴值取过反），图里直接用。
+private struct LCControllerTestSnapshot {
+    var name: String = ""
+    var a = false, b = false, x = false, y = false
+    var up = false, down = false, left = false, right = false
+    var l1 = false, r1 = false
+    var l2: Float = 0, r2: Float = 0
+    var menu = false, options = false, home = false
+    var l3 = false, r3 = false
+    var ls = CGPoint.zero, rs = CGPoint.zero
+}
+
 private struct LCControllerTestView: View {
     let onBack: () -> Void
 
-    private struct Snapshot {
-        var name: String = ""
-        var a = false, b = false, x = false, y = false
-        var up = false, down = false, left = false, right = false
-        var l1 = false, r1 = false
-        var l2: Float = 0, r2: Float = 0
-        var menu = false, options = false, home = false
-        var l3 = false, r3 = false
-        var ls = CGPoint.zero, rs = CGPoint.zero
-    }
-
-    @State private var snapshot: Snapshot?
+    @State private var snapshot: LCControllerTestSnapshot?
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     private static let card = Color(UIColor { trait in
@@ -514,189 +611,15 @@ private struct LCControllerTestView: View {
         return "lc.controllers.pressAnyButton".loc
     }
 
-    // MARK: 简图（面键菱形 + 十字键 + 双摇杆 + 肩键/扳机条）
+    // MARK: 演示图（Switch Pro 整机轮廓，见 LCProControllerDiagram）
 
     private var diagram: some View {
-        let s = snapshot ?? Snapshot()
-        return VStack(spacing: 16) {
-            HStack(spacing: 14) {
-                triggerBar(label: "L2", value: s.l2)
-                triggerBar(label: "R2", value: s.r2)
-            }
-            HStack {
-                shoulderChip(label: "L1", pressed: s.l1)
-                Spacer()
-                shoulderChip(label: "R1", pressed: s.r1)
-            }
-            HStack(alignment: .center, spacing: 10) {
-                stickView(point: s.ls, pressed: s.l3, label: "lc.controllers.leftStick".loc)
-                dpadView(s)
-                centerChips(s)
-                faceButtons(s)
-                stickView(point: s.rs, pressed: s.r3, label: "lc.controllers.rightStick".loc)
-            }
-        }
-    }
-
-    private func triggerBar(label: String, value: Float) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(value > 0.02 ? Self.cream : .primary.opacity(0.55))
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.primary.opacity(0.08))
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Self.cream)
-                        .frame(width: geo.size.width * CGFloat(min(1, max(0, value))))
-                }
-            }
-            .frame(height: 8)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// 指示件底（肩键/中键片/面键/十字键/摇杆点共用口径）：按下态恒
-    /// 实色填充（亮起反馈优先，不玻璃化）；未按态在玻璃分支换玻璃，
-    /// 非玻璃保留原浅底。
-    private func shoulderChip(label: String, pressed: Bool) -> some View {
-        Text(label)
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(pressed ? .black : .primary.opacity(0.7))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 7)
-            .background {
-                if pressed {
-                    Capsule().fill(Self.cream)
-                } else if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
-                } else {
-                    Capsule().fill(Color.primary.opacity(0.08))
-                }
-            }
-    }
-
-    private func stickView(point: CGPoint, pressed: Bool, label: String) -> some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .stroke(Color.primary.opacity(0.18), lineWidth: 1.5)
-                    .frame(width: 56, height: 56)
-                Group {
-                    if pressed {
-                        Circle().fill(Self.cream)
-                    } else if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                        Circle().fill(.clear).glassEffect(.regular, in: .circle)
-                    } else {
-                        Circle().fill(Color.primary.opacity(0.35))
-                    }
-                }
-                .frame(width: 14, height: 14)
-                .offset(x: point.x * 18, y: point.y * 18)
-            }
-            Text(label)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.primary.opacity(0.5))
-        }
-    }
-
-    private func dpadView(_ s: Snapshot) -> some View {
-        let cell: CGFloat = 17
-        func piece(_ pressed: Bool) -> some View {
-            ZStack {
-                if pressed {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Self.cream)
-                } else if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(.clear)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 3))
-                } else {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(Color.primary.opacity(0.14))
-                }
-            }
-            .frame(width: cell, height: cell)
-        }
-        return VStack(spacing: 2) {
-            HStack(spacing: 2) {
-                Color.clear.frame(width: cell, height: cell)
-                piece(s.up)
-                Color.clear.frame(width: cell, height: cell)
-            }
-            HStack(spacing: 2) {
-                piece(s.left)
-                piece(s.up || s.down || s.left || s.right)
-                piece(s.right)
-            }
-            HStack(spacing: 2) {
-                Color.clear.frame(width: cell, height: cell)
-                piece(s.down)
-                Color.clear.frame(width: cell, height: cell)
-            }
-        }
-    }
-
-    private func centerChips(_ s: Snapshot) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                miniChip(label: "lc.controllers.menu".loc, pressed: s.menu)
-                miniChip(label: "lc.controllers.options".loc, pressed: s.options)
-            }
-            HStack(spacing: 8) {
-                miniChip(label: "lc.controllers.home".loc, pressed: s.home)
-            }
-        }
-    }
-
-    private func miniChip(label: String, pressed: Bool) -> some View {
-        Text(label)
-            .font(.system(size: 9.5, weight: .semibold))
-            .foregroundStyle(pressed ? .black : .primary.opacity(0.6))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background {
-                if pressed {
-                    Capsule().fill(Self.cream)
-                } else if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
-                } else {
-                    Capsule().fill(Color.primary.opacity(0.08))
-                }
-            }
-    }
-
-    private func faceButtons(_ s: Snapshot) -> some View {
-        let d: CGFloat = 33
-        func button(_ label: String, _ color: Color, _ pressed: Bool) -> some View {
-            Text(label)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(pressed ? .black : color)
-                .frame(width: d, height: d)
-                .background {
-                    if pressed {
-                        Circle().fill(color)
-                    } else if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                        Circle().fill(.clear).glassEffect(.regular, in: .circle)
-                    } else {
-                        Circle().fill(Color.primary.opacity(0.07))
-                    }
-                }
-                .overlay(Circle().strokeBorder(color.opacity(0.55), lineWidth: 1))
-        }
-        let yellow = Color(red: 0.95, green: 0.78, blue: 0.25)
-        let blue = Color(red: 0.35, green: 0.58, blue: 0.95)
-        let red = Color(red: 0.92, green: 0.36, blue: 0.31)
-        let green = Color(red: 0.36, green: 0.80, blue: 0.46)
-        return VStack(spacing: 3) {
-            button("Y", yellow, s.y)
-            HStack(spacing: 14) {
-                button("X", blue, s.x)
-                button("B", red, s.b)
-            }
-            button("A", green, s.a)
-        }
+        LCProControllerDiagram(snapshot: snapshot ?? LCControllerTestSnapshot())
+            .aspectRatio(LCProControllerDiagram.design.width / LCProControllerDiagram.design.height, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("lc.controllers.title".loc)
+            .accessibilityValue(pressedText)
     }
 
     // MARK: 快照读取（第一个已连接手柄；扩展手柄优先，微型手柄取其子集）
@@ -714,10 +637,10 @@ private struct LCControllerTestView: View {
         if s.down { names.append("lc.controllers.dpadDown".loc) }
         if s.left { names.append("lc.controllers.dpadLeft".loc) }
         if s.right { names.append("lc.controllers.dpadRight".loc) }
-        if s.l1 { names.append("L1") }
-        if s.r1 { names.append("R1") }
-        if s.l2 > 0.02 { names.append("L2") }
-        if s.r2 > 0.02 { names.append("R2") }
+        if s.l1 { names.append("L") }
+        if s.r1 { names.append("R") }
+        if s.l2 > 0.02 { names.append("ZL") }
+        if s.r2 > 0.02 { names.append("ZR") }
         if s.l3 { names.append("lc.controllers.leftStickPress".loc) }
         if s.r3 { names.append("lc.controllers.rightStickPress".loc) }
         if hypot(s.ls.x, s.ls.y) > 0.35 { names.append("lc.controllers.leftStick".loc) }
@@ -733,7 +656,7 @@ private struct LCControllerTestView: View {
             snapshot = nil
             return
         }
-        var s = Snapshot()
+        var s = LCControllerTestSnapshot()
         s.name = controller.vendorName ?? ""
         if let pad = controller.extendedGamepad {
             s.a = pad.buttonA.isPressed
@@ -768,6 +691,189 @@ private struct LCControllerTestView: View {
             return
         }
         snapshot = s
+    }
+}
+
+// MARK: - Switch Pro 手柄图（按键测试演示图，用户素材包 v5）
+
+/// 部件表一行：素材名与画布坐标全部来自用户提供的素材包
+/// Switch-Pro-Controller-Assets-v5 的 manifest.json（逻辑画布坐标；
+/// PNG 为逻辑尺寸 2 倍图，按 imageset 的 2x 槽收图，文件名保持
+/// 素材包原名）。数组顺序即 manifest 的 parts 顺序 = 自下而上叠放。
+/// 本表已与 manifest.json 逐项对照核过（id / x / y / width / height）。
+private struct LCProPartSpec {
+    let id: String
+    let asset: String
+    let pressedAsset: String?
+    let rect: CGRect
+}
+
+/// Switch Pro 演示图：正面（1000×600）+ 顶部边（1000×310）双视角
+/// 纵向分层合成，部件图按快照状态逐件换图（任务口径见 PR #115）。
+/// 素材形态约定（素材包交付说明）：
+/// - 顶部视角面向 USB-C：画面左 = 物理 R/ZR、右 = 物理 L/ZL，
+///   物理正确、勿翻转——表里 r/zr 的 x 在左侧、l/zl 在右侧正是此意；
+/// - 正面肩键只有非交互的边缘细条，L/R/ZL/ZR 的可交互部件只在
+///   顶部视角；
+/// - 截图键只绘制不点亮：iOS GameController 没有公开的截图键
+///   读数（既定口径，manifest 标 interactive 也不跟）。
+/// 素材形态下的两点取舍（代码绘制版的对应能力降级）：
+/// - 摇杆没有独立的帽件：轴值改为 stick 部件整体平移，底座随之
+///   同移（素材形态下接受）；按下 L3/R3 仍换 pressed 图；
+/// - ZL/ZR 没有可切分的桨形：pressed 图以模拟值作不透明度叠加
+///   在默认图之上，值越大越实，保留缓压的量感。
+/// 浅色模式：素材机身为深色填充（#1D1E24）+ 浅线，深色剪影压在
+/// 测试页现行白色卡面上对比成立，沿用现行卡面、不改全局样式。
+private struct LCProControllerDiagram: View {
+    let snapshot: LCControllerTestSnapshot
+
+    /// 两视角间距（画布单位）
+    private static let viewGap: CGFloat = 100
+    /// 纵向总画幅：宽取画布宽 1000，高 = 正面 600 + 间距 + 顶部 310
+    static let design = CGSize(width: 1000, height: 600 + viewGap + 310)
+    /// 摇杆整体平移的最大位移（画布单位，轴满偏时）
+    private static let stickTravel: CGFloat = 20
+
+    private static let frontCanvas = CGSize(width: 1000, height: 600)
+    private static let topCanvas = CGSize(width: 1000, height: 310)
+
+    /// 正面部件（manifest views.front.parts 顺序）
+    private static let frontParts: [LCProPartSpec] = [
+        LCProPartSpec(id: "shoulder_edge_left", asset: "ProFrontShoulderEdgeLeft", pressedAsset: nil, rect: CGRect(x: 164, y: 43, width: 176, height: 57)),
+        LCProPartSpec(id: "shoulder_edge_right", asset: "ProFrontShoulderEdgeRight", pressedAsset: nil, rect: CGRect(x: 660, y: 43, width: 176, height: 57)),
+        LCProPartSpec(id: "body", asset: "ProFrontBody", pressedAsset: nil, rect: CGRect(x: 60, y: 48, width: 880, height: 520)),
+        LCProPartSpec(id: "stick_left", asset: "ProFrontStickLeft", pressedAsset: "ProFrontStickLeftPressed", rect: CGRect(x: 194, y: 132, width: 152, height: 152)),
+        LCProPartSpec(id: "stick_right", asset: "ProFrontStickRight", pressedAsset: "ProFrontStickRightPressed", rect: CGRect(x: 552, y: 249, width: 152, height: 152)),
+        LCProPartSpec(id: "button_x", asset: "ProFrontButtonX", pressedAsset: "ProFrontButtonXPressed", rect: CGRect(x: 708, y: 110, width: 68, height: 68)),
+        LCProPartSpec(id: "button_a", asset: "ProFrontButtonA", pressedAsset: "ProFrontButtonAPressed", rect: CGRect(x: 768, y: 170, width: 68, height: 68)),
+        LCProPartSpec(id: "button_b", asset: "ProFrontButtonB", pressedAsset: "ProFrontButtonBPressed", rect: CGRect(x: 708, y: 230, width: 68, height: 68)),
+        LCProPartSpec(id: "button_y", asset: "ProFrontButtonY", pressedAsset: "ProFrontButtonYPressed", rect: CGRect(x: 648, y: 170, width: 68, height: 68)),
+        LCProPartSpec(id: "minus", asset: "ProFrontMinus", pressedAsset: "ProFrontMinusPressed", rect: CGRect(x: 384, y: 118, width: 48, height: 48)),
+        LCProPartSpec(id: "plus", asset: "ProFrontPlus", pressedAsset: "ProFrontPlusPressed", rect: CGRect(x: 568, y: 118, width: 48, height: 48)),
+        // 截图键 pressedAsset 素材里有、表里照录，但渲染走 fixed 不点亮
+        LCProPartSpec(id: "capture", asset: "ProFrontCapture", pressedAsset: "ProFrontCapturePressed", rect: CGRect(x: 420, y: 187, width: 48, height: 48)),
+        LCProPartSpec(id: "home", asset: "ProFrontHome", pressedAsset: "ProFrontHomePressed", rect: CGRect(x: 532, y: 187, width: 48, height: 48)),
+        LCProPartSpec(id: "dpad_base", asset: "ProFrontDpadBase", pressedAsset: nil, rect: CGRect(x: 320, y: 265, width: 132, height: 132)),
+        LCProPartSpec(id: "dpad_up", asset: "ProFrontDpadUp", pressedAsset: "ProFrontDpadUpPressed", rect: CGRect(x: 371, y: 273, width: 30, height: 30)),
+        LCProPartSpec(id: "dpad_right", asset: "ProFrontDpadRight", pressedAsset: "ProFrontDpadRightPressed", rect: CGRect(x: 414, y: 316, width: 30, height: 30)),
+        LCProPartSpec(id: "dpad_down", asset: "ProFrontDpadDown", pressedAsset: "ProFrontDpadDownPressed", rect: CGRect(x: 371, y: 359, width: 30, height: 30)),
+        LCProPartSpec(id: "dpad_left", asset: "ProFrontDpadLeft", pressedAsset: "ProFrontDpadLeftPressed", rect: CGRect(x: 328, y: 316, width: 30, height: 30)),
+    ]
+
+    /// 顶部部件（manifest views.top.parts 顺序；画面左 = R/ZR、右 = L/ZL）
+    private static let topParts: [LCProPartSpec] = [
+        LCProPartSpec(id: "top_shoulder_edge_right", asset: "ProTopShoulderEdgeRight", pressedAsset: nil, rect: CGRect(x: 178, y: 35, width: 181, height: 35)),
+        LCProPartSpec(id: "top_shoulder_edge_left", asset: "ProTopShoulderEdgeLeft", pressedAsset: nil, rect: CGRect(x: 641, y: 35, width: 181, height: 35)),
+        LCProPartSpec(id: "top_shell", asset: "ProTopShell", pressedAsset: nil, rect: CGRect(x: 82, y: 50, width: 836, height: 235)),
+        LCProPartSpec(id: "top_cluster_right", asset: "ProTopClusterRight", pressedAsset: nil, rect: CGRect(x: 145, y: 72, width: 226, height: 176)),
+        LCProPartSpec(id: "top_cluster_left", asset: "ProTopClusterLeft", pressedAsset: nil, rect: CGRect(x: 629, y: 72, width: 226, height: 176)),
+        LCProPartSpec(id: "top_port_panel", asset: "ProTopPortPanel", pressedAsset: nil, rect: CGRect(x: 347, y: 77, width: 306, height: 83)),
+        LCProPartSpec(id: "r", asset: "ProTopR", pressedAsset: "ProTopRPressed", rect: CGRect(x: 155, y: 80, width: 210, height: 156)),
+        LCProPartSpec(id: "l", asset: "ProTopL", pressedAsset: "ProTopLPressed", rect: CGRect(x: 635, y: 80, width: 210, height: 156)),
+        LCProPartSpec(id: "zr", asset: "ProTopZR", pressedAsset: "ProTopZRPressed", rect: CGRect(x: 155, y: 80, width: 210, height: 156)),
+        LCProPartSpec(id: "zl", asset: "ProTopZL", pressedAsset: "ProTopZLPressed", rect: CGRect(x: 635, y: 80, width: 210, height: 156)),
+        LCProPartSpec(id: "usb_c", asset: "ProTopUsbC", pressedAsset: nil, rect: CGRect(x: 464, y: 98, width: 72, height: 32)),
+        LCProPartSpec(id: "sync", asset: "ProTopSync", pressedAsset: nil, rect: CGRect(x: 570, y: 102, width: 24, height: 24)),
+    ]
+
+    var body: some View {
+        GeometryReader { geometry in
+            let s = min(geometry.size.width / Self.design.width, geometry.size.height / Self.design.height)
+            VStack(spacing: Self.viewGap * s) {
+                layer(canvas: Self.frontCanvas, parts: Self.frontParts, s: s)
+                layer(canvas: Self.topCanvas, parts: Self.topParts, s: s)
+            }
+            .frame(width: Self.design.width * s, height: Self.design.height * s)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// 一个视角的部件层：parts 按表序自下而上叠放
+    private func layer(canvas: CGSize, parts: [LCProPartSpec], s: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(parts, id: \.id) { part in
+                partView(part, s: s)
+            }
+        }
+        .frame(width: canvas.width * s, height: canvas.height * s)
+    }
+
+    /// 部件 id 在两视角间互不重名，一张分工表管全部（快照字段口径
+    /// 与读数行一致：menu = +、options = −）
+    @ViewBuilder private func partView(_ part: LCProPartSpec, s: CGFloat) -> some View {
+        switch part.id {
+        case "stick_left":
+            stick(part, on: snapshot.l3, axis: snapshot.ls, s: s)
+        case "stick_right":
+            stick(part, on: snapshot.r3, axis: snapshot.rs, s: s)
+        case "button_x": swap(part, on: snapshot.x, s: s)
+        case "button_a": swap(part, on: snapshot.a, s: s)
+        case "button_b": swap(part, on: snapshot.b, s: s)
+        case "button_y": swap(part, on: snapshot.y, s: s)
+        case "minus": swap(part, on: snapshot.options, s: s)
+        case "plus": swap(part, on: snapshot.menu, s: s)
+        case "home": swap(part, on: snapshot.home, s: s)
+        case "dpad_up": swap(part, on: snapshot.up, s: s)
+        case "dpad_right": swap(part, on: snapshot.right, s: s)
+        case "dpad_down": swap(part, on: snapshot.down, s: s)
+        case "dpad_left": swap(part, on: snapshot.left, s: s)
+        case "r": swap(part, on: snapshot.r1, s: s)
+        case "l": swap(part, on: snapshot.l1, s: s)
+        case "zr": trigger(part, value: snapshot.r2, s: s)
+        case "zl": trigger(part, value: snapshot.l2, s: s)
+        default:
+            // 外壳 / 肩键边缘 / 接口面板 / USB-C / SYNC / 十字底座 /
+            // 截图键（只绘制不点亮）
+            placed(part.asset, part: part, s: s)
+        }
+    }
+
+    /// 单图部件：按 manifest 矩形缩放、按其中心定位（shift 为摇杆平移）
+    private func placed(_ name: String, part: LCProPartSpec, s: CGFloat, shift: CGSize = .zero) -> some View {
+        Image(name)
+            .resizable()
+            .frame(width: part.rect.width * s, height: part.rect.height * s)
+            .position(x: part.rect.midX * s + shift.width,
+                      y: part.rect.midY * s + shift.height)
+    }
+
+    /// 数字键：按下同坐标同尺寸换 pressed 图
+    private func swap(_ part: LCProPartSpec, on: Bool, s: CGFloat) -> some View {
+        placed(on ? (part.pressedAsset ?? part.asset) : part.asset, part: part, s: s)
+    }
+
+    /// 摇杆：按下换 pressed 图；轴值（快照已按屏幕方向存）换算为部件
+    /// 整体平移，径向钳制到满偏、中心留小死区防静止抖动
+    private func stick(_ part: LCProPartSpec, on: Bool, axis: CGPoint, s: CGFloat) -> some View {
+        var dx = axis.x, dy = axis.y
+        let mag = hypot(dx, dy)
+        if mag > 1 {
+            dx /= mag
+            dy /= mag
+        } else if mag < 0.08 {
+            dx = 0
+            dy = 0
+        }
+        let shift = CGSize(width: dx * Self.stickTravel * s,
+                           height: dy * Self.stickTravel * s)
+        return placed(on ? (part.pressedAsset ?? part.asset) : part.asset,
+                      part: part, s: s, shift: shift)
+    }
+
+    /// ZL/ZR：pressed 图以模拟值作不透明度叠加在默认图之上
+    private func trigger(_ part: LCProPartSpec, value: Float, s: CGFloat) -> some View {
+        let level = Double(min(1, max(0, value)))
+        return ZStack {
+            Image(part.asset)
+                .resizable()
+            if let pressed = part.pressedAsset {
+                Image(pressed)
+                    .resizable()
+                    .opacity(level)
+            }
+        }
+        .frame(width: part.rect.width * s, height: part.rect.height * s)
+        .position(x: part.rect.midX * s, y: part.rect.midY * s)
     }
 }
 

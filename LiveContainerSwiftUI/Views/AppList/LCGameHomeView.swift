@@ -753,9 +753,13 @@ struct LCGameHomeView: View {
     @State private var playStats: [String: LCPlayStats.Entry] = [:]
     @State private var focusKey: String?
     @StateObject private var controllerMonitor = LCControllerMonitor()
-    /// 主页手柄导航输入层（十字键 / 左摇杆移选、A 开始）：handler 的
-    /// 装卸由 gamepadGateOpen 判据驱动，见 body 的 onChange
+    /// 主页手柄导航输入层（移动 / A 开始 / X 设置 / Y 手柄页 / B 返回）：
+    /// 装卸由 gamepadNavActive 判据驱动、模式由 gamepadNavMode 驱动，
+    /// 见 body 的 onChange
     @StateObject private var gamepadNav = LCGamepadNavHandler()
+    /// 手柄页 B 返回桥（注入 LCControllersView）：panel 模式的 B 先问
+    /// 它消费没消费（测试子页退回列表），没消费才关手柄页
+    @StateObject private var controllerBackBridge = LCControllerPanelBackBridge()
     /// 横屏布局标志（手柄移动语义分岔：横屏只左右切卡、竖屏走网格
     /// 步进），由 safeSize 方向维护（与 body 的布局判据同向）
     @State private var isLandscapeLayout = false
@@ -878,17 +882,45 @@ struct LCGameHomeView: View {
 
     // MARK: 手柄导航（主页版）
 
-    /// 手柄导航的让位判据：库非空、列表层无弹层 / 面板盖着、主页
-    /// 自身的手柄面板与状态帮助页都没开、App 在前台。任一不成立时
-    /// 输入层摘掉 handler，手柄事件不落到主页。
-    private var gamepadGateOpen: Bool {
-        !apps.isEmpty && !overlayPresented && !controllerPanelPresented
+    /// 手柄输入层的总开关：库非空、列表层无弹层、主页自身的状态
+    /// 帮助页没开、App 在前台。任一不成立时输入层摘掉 handler，
+    /// 手柄事件不落到主页。手柄面板不再入判据——面板开着时改走
+    /// panel 模式（见 gamepadNavMode），否则 B 没有关页的路。
+    private var gamepadNavActive: Bool {
+        !apps.isEmpty && !overlayPresented
             && stateHelpTarget == nil && scenePhase == .active
+    }
+
+    /// 输入模式随手柄面板开合：面板在 → panel（只路由 B），不在 →
+    /// library（全分工）
+    private var gamepadNavMode: LCGamepadNavMode {
+        controllerPanelPresented ? .panel : .library
     }
 
     private func wireGamepadNav() {
         gamepadNav.onMove = { direction in gamepadMove(direction) }
         gamepadNav.onConfirm = { gamepadConfirm() }
+        gamepadNav.onSettingsKey = { gamepadSettings() }
+        gamepadNav.onControllersKey = { controllerPanelPresented = true }
+        gamepadNav.onPanelBack = { gamepadPanelBack() }
+    }
+
+    /// X 键 = 聚焦游戏的游戏设置：与聚焦卡上的设置入口同一回调
+    /// （onSettings），有聚焦即开，不另加可用条件
+    private func gamepadSettings() {
+        guard let app = focusedApp else {
+            return
+        }
+        onSettings(app)
+    }
+
+    /// panel 模式的 B：先问手柄页的返回桥（测试子页开着先退回
+    /// 列表、算消费），没人消费才关掉手柄页
+    private func gamepadPanelBack() {
+        if controllerBackBridge.backAction?() == true {
+            return
+        }
+        controllerPanelPresented = false
     }
 
     /// 移动一格：复用现成聚焦状态（focusKey / focusedApp，不另建
@@ -1206,7 +1238,7 @@ struct LCGameHomeView: View {
                 // 内容下移由页面自己在背景内侧垫（见 LCControllersView），
                 // 宿主不外垫、不裁圆角
                 LCSidePanelContainer(isPresented: controllerPanelPresented, onClose: { controllerPanelPresented = false }) {
-                    LCControllersView(monitor: controllerMonitor, onClose: { controllerPanelPresented = false })
+                    LCControllersView(monitor: controllerMonitor, onClose: { controllerPanelPresented = false }, backBridge: controllerBackBridge)
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -1237,7 +1269,8 @@ struct LCGameHomeView: View {
             // 手柄导航接线：回调注入 + 按当前判据决定是否装 handler
             wireGamepadNav()
             isLandscapeLayout = safeSize.width > safeSize.height
-            gamepadNav.setActive(gamepadGateOpen)
+            gamepadNav.setMode(gamepadNavMode)
+            gamepadNav.setActive(gamepadNavActive)
         }
         .onDisappear {
             gamepadNav.setActive(false)
@@ -1251,8 +1284,11 @@ struct LCGameHomeView: View {
             // 库增删后重注回调，闭包捕获的 apps 快照不许过期
             wireGamepadNav()
         }
-        .onChange(of: gamepadGateOpen) { open in
-            gamepadNav.setActive(open)
+        .onChange(of: gamepadNavActive) { active in
+            gamepadNav.setActive(active)
+        }
+        .onChange(of: gamepadNavMode) { mode in
+            gamepadNav.setMode(mode)
         }
         .onChange(of: safeSize) { newSize in
             isLandscapeLayout = newSize.width > newSize.height
@@ -3058,13 +3094,23 @@ enum LCGamepadNavDirection {
     case up, down, left, right
 }
 
+/// 手柄输入模式：library = 库界面的全分工；panel = 手柄页打开时只
+/// 路由 B 返回，其余键不落主页（手柄页没有焦点系统、测试子页自己
+/// 轮询读值，都不经本层）。
+enum LCGamepadNavMode {
+    case library, panel
+}
+
 /// 主页手柄导航的输入层：给每个已连接的 extendedGamepad 装
-/// valueChangedHandler，把十字键 / 左摇杆 / A 键翻译成「移动一格 /
-/// 确认」的边沿事件，回调给 LCGameHomeView 驱动现成聚焦状态。
-/// 只在主页激活（setActive(true)）时装 handler——主页让位（面板 /
-/// 弹层打开、切后台、离开主页）即摘除，手柄断开即 hasController
-/// 转假（上层据此收起提示条与焦点缩放）。全仓此前没有任何地方装
-/// valueChangedHandler（手柄页的按键测试是轮询读值），不存在抢占。
+/// valueChangedHandler，把按键翻译成边沿事件，回调给 LCGameHomeView
+/// 驱动现成聚焦状态。分工与 NX2 壳同口径：十字键 / 左摇杆 = 移动，
+/// A = 开始聚焦游戏，X = 聚焦游戏的设置页，Y = 手柄页，B = 返回
+/// （库根没有上一层，B 只在 panel 模式路由：退手柄页子页 / 关页）。
+/// 只在主页激活（setActive(true)）时装 handler——主页让位（弹层
+/// 打开、切后台、离开主页）即摘除；手柄页打开不再摘除、改切 panel
+/// 模式，否则 B 无路关页。手柄断开即 hasController 转假（上层据此
+/// 收起提示条与焦点缩放）。全仓只有本类装 valueChangedHandler
+/// （手柄页的按键测试是轮询读值），不存在抢占。
 /// 摇杆防抖：触发阈值 0.55、取主导轴向定格方向，回中到 0.3 以内
 /// 才重新武装——推住不连发、推一次只动一格。十字键同样只认按下
 /// 边沿；v1 不做十字键长按连发。
@@ -3073,6 +3119,11 @@ final class LCGamepadNavHandler: ObservableObject {
 
     var onMove: ((LCGamepadNavDirection) -> Void)?
     var onConfirm: (() -> Void)?
+    var onSettingsKey: (() -> Void)?
+    var onControllersKey: (() -> Void)?
+    var onPanelBack: (() -> Void)?
+
+    private(set) var mode: LCGamepadNavMode = .library
 
     private var observers: [NSObjectProtocol] = []
     private var isActive = false
@@ -3102,6 +3153,17 @@ final class LCGamepadNavHandler: ObservableObject {
         } else {
             detachHandlers()
         }
+    }
+
+    /// 切模式时清边沿与摇杆定格：上一模式里没松开的键不许在新模式
+    /// 补发（典型：Y 开手柄页的那次按下、关页的那次 B）
+    func setMode(_ newMode: LCGamepadNavMode) {
+        guard mode != newMode else {
+            return
+        }
+        mode = newMode
+        pressedEdges.removeAll()
+        stickDirection = nil
     }
 
     private func refreshConnection() {
@@ -3140,12 +3202,19 @@ final class LCGamepadNavHandler: ObservableObject {
         guard isActive else {
             return
         }
+        if mode == .panel {
+            // 手柄页打开：只路由 B 返回，其余键一律不落主页
+            if edge("buttonB", gamepad.buttonB.isPressed) { onPanelBack?() }
+            return
+        }
         if edge("dpad.up", gamepad.dpad.up.isPressed) { onMove?(.up) }
         if edge("dpad.down", gamepad.dpad.down.isPressed) { onMove?(.down) }
         if edge("dpad.left", gamepad.dpad.left.isPressed) { onMove?(.left) }
         if edge("dpad.right", gamepad.dpad.right.isPressed) { onMove?(.right) }
         handleStick(gamepad.leftThumbstick)
         if edge("buttonA", gamepad.buttonA.isPressed) { onConfirm?() }
+        if edge("buttonX", gamepad.buttonX.isPressed) { onSettingsKey?() }
+        if edge("buttonY", gamepad.buttonY.isPressed) { onControllersKey?() }
     }
 
     /// 按下边沿：只在 false → true 跳变时返回 true
