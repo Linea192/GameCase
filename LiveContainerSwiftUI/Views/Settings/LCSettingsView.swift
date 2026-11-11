@@ -201,13 +201,18 @@ struct LCSettingsView: View {
                 .pickerStyle(.segmented)
                 // 背景框（分段控件背后的卡面）改正圆角并贴合高度：
                 // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
-                // 填充随现有卡面色、深浅两模式同色口径），行内边距
-                // 收到与邻近行一致的最小值，不留多余上下空白。四边
-                // 留白统一同一个数（6）：左右原为 16、与上下 6 不一
-                // 致，轨道到胶囊左右明显比上下宽，一并收至 6；胶囊
-                // 仍占满整行宽、高不变。分段控件本体仍是系统原生
-                // 渲染，不动。
-                .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
+                // 填充随现有卡面色、深浅两模式同色口径）。分段控件
+                // 本体仍是系统原生渲染，不动。
+                // 可见留白四边统一 6 的补偿口径（真机截图像素实测）：
+                // #119 曾把行 insets 四边统一为 6，但装机复测可见留
+                // 白仍不一致——左右恰 6.0pt，上下约 9.5pt（上 10.0 /
+                // 下 9.0）。多出的约 3.5pt 不在行边距里：系统分段控
+                // 件在本行中的 frame 高 39pt，其实际绘制的灰色轨道
+                // 只有 32pt 高，竖直方向在 frame 内上下各内缩 3.5pt；
+                // 横向轨道满宽绘制、无内缩，故左右可见留白与 insets
+                // 相等。补偿：上下 insets 由 6 收至 2.5（2.5 + 内部
+                // 内缩 3.5 = 可见 6.0），左右维持 6；只动本行。
+                .listRowInsets(EdgeInsets(top: 2.5, leading: 6, bottom: 2.5, trailing: 6))
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)
