@@ -430,6 +430,10 @@ struct LCGameSettingsView: View {
     /// 「‹ 游戏库」钮用 dismiss 环境关闭（列表层包 NavigationView 供
     /// 页内子页推进），与原来一致。
     var onClose: (() -> Void)? = nil
+    /// 手柄控制中枢（列表层持有并注入）：本页各可操作行注册焦点、
+    /// 本页弹层报 covered、B 返回走它转回本页的 backAction（子页先
+    /// 退、再关页），见 LCSettingsGamepadControl
+    @ObservedObject var gamepadControl: LCSettingsGamepadControl
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
@@ -444,6 +448,7 @@ struct LCGameSettingsView: View {
     @State private var datapackRequest: LCDatapackRequest?
     @State private var logPresented = false // 日志查看器（游戏组日志行 / 损坏帮助卡共用）
     @State private var showGuestLauncher = false // 「高级」组：显示游戏启动页（LCGameMods.LauncherGate）
+    @State private var advancedPushed = false // 「高级」组：容器高级设置子页（NavigationLink isActive，手柄 A 激活 / B 退栈都走它）
     @State private var statusRefresh = 0 // 数据包导入完成后 bump，刷新状态点
     @State private var confirmReset = false
     @State private var headerWidth: CGFloat = 0 // 封面头实测宽（NX PaneBanner 同法，背景 GeometryReader 回填）
@@ -485,6 +490,15 @@ struct LCGameSettingsView: View {
         LCGameLibraryInfo.defaultContainer(for: app)
     }
 
+    /// 本页自有弹层是否在场（数据包导入 / 日志页 / 封面菜单与选图 /
+    /// 裁剪 / 恢复默认确认 / 封面错误提示）：在场即手柄让位——报控制
+    /// 中枢 covered token "main"，主页据此摘 handler；各分组子视图
+    /// 的弹层（选夹 / 确认 / 结果提示）由它们各自报 token
+    private var mainCovered: Bool {
+        datapackRequest != nil || logPresented || coverMenuPresented || confirmReset
+            || photoPickerPresented || filePickerPresented || cropItem != nil || coverErrorPresented
+    }
+
     var body: some View {
         // 版式（Phase 17 照搬 NX settingsPane）：ScrollView 顶格放封面头
         // （出血到页/面板边缘），其下内容列横向 24、上 18、下 32、块距 30；
@@ -497,6 +511,7 @@ struct LCGameSettingsView: View {
         LCSettingsColumn { _ in
         ZStack(alignment: .topLeading) {
             coverTopBleed
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     coverHeader
@@ -577,6 +592,14 @@ struct LCGameSettingsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
+            .onChange(of: gamepadControl.focusedID) { newID in
+                // 焦点跟随滚动：聚焦行滚出可视区时把页面滚到它
+                guard let newID else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(LCSettingsGamepadControl.scrollID(for: newID), anchor: .center)
+                }
+            }
+            }
             Button {
                 if let onClose {
                     onClose()
@@ -592,6 +615,9 @@ struct LCGameSettingsView: View {
         }
         .coordinateSpace(name: Self.pageCoordinateSpace)
         .navigationBarHidden(true)
+        // 手柄控制中枢经环境下发各分组子视图（存档 / 云存档 / Mod /
+        // 金手指 / 帮助卡）：它们据此注册焦点行与弹层 covered
+        .environment(\.lcSettingsGamepadControl, gamepadControl)
         }
         .background(Self.pageBackground.ignoresSafeArea())
         .onAppear {
@@ -605,6 +631,36 @@ struct LCGameSettingsView: View {
             LCCoverFetchService.shared.ensureFetched(appInfo: app.appInfo) {
                 self.coverRefresh += 1
             }
+        }
+        // 手柄控制接线：B 返回桥注册（子页开着先退子页、否则关页，
+        // 与「‹ 游戏库」胶囊同一关页路）；本页自有弹层在场时报
+        // covered 让主页摘手柄 handler；子页在栈顶时报 subPageActive
+        // 让控制中枢吞掉移动 / 激活 / 调值。整表复位随页消失，下一
+        // 款游戏的设置页从干净状态重建。
+        .onAppear {
+            gamepadControl.backAction = {
+                if advancedPushed {
+                    advancedPushed = false
+                    return true
+                }
+                if let onClose {
+                    onClose()
+                } else {
+                    dismiss()
+                }
+                return true
+            }
+            gamepadControl.setCovered("main", mainCovered)
+            gamepadControl.subPageActive = advancedPushed
+        }
+        .onDisappear {
+            gamepadControl.reset()
+        }
+        .onChange(of: mainCovered) { covered in
+            gamepadControl.setCovered("main", covered)
+        }
+        .onChange(of: advancedPushed) { pushed in
+            gamepadControl.subPageActive = pushed
         }
         // Phase 29：两计数器是本页既有的刷新信号（进页 / 导入关页 /
         // 换封面 / 联网封面抓到），缓存重算统一挂在它们的变化上，各一次
@@ -899,9 +955,9 @@ struct LCGameSettingsView: View {
                 .foregroundColor(.primary.opacity(0.72))
             if !gameState.isPlayable {
                 LCGameStateHelpCard(state: gameState, onImportDatapack: {
-                    datapackRequest = LCDatapackRequest(app: app)
+                    requestDatapackImport()
                 }, onShowLog: {
-                    logPresented = true
+                    showLog()
                 })
             }
         }
@@ -993,10 +1049,20 @@ struct LCGameSettingsView: View {
         return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
 
+    /// 数据包导入（游戏组行 / 帮助卡共用入口，触控与手柄激活同路）
+    private func requestDatapackImport() {
+        datapackRequest = LCDatapackRequest(app: app)
+    }
+
+    /// 日志查看器（游戏组行 / 帮助卡共用入口）
+    private func showLog() {
+        logPresented = true
+    }
+
     private var gameInfoSection: some View {
         sectionCard(title: "lc.gameSettings.gameSection".loc) {
             Button {
-                datapackRequest = LCDatapackRequest(app: app)
+                requestDatapackImport()
             } label: {
                 navRow(label: "lc.gameSettings.datapackRow".loc) {
                     HStack(spacing: 7) {
@@ -1010,6 +1076,9 @@ struct LCGameSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            .lcSettingsFocusable(control: gamepadControl, rowID: "game.datapack", order: 5000, activate: {
+                requestDatapackImport()
+            })
             nxDivider
             Button {
                 coverMenuPresented = true
@@ -1022,6 +1091,9 @@ struct LCGameSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            .lcSettingsFocusable(control: gamepadControl, rowID: "game.cover", order: 5001, activate: {
+                coverMenuPresented = true
+            })
             nxDivider
             Button {
                 onOpenDataFolder()
@@ -1033,9 +1105,12 @@ struct LCGameSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            .lcSettingsFocusable(control: gamepadControl, rowID: "game.saves", order: 5002, activate: {
+                onOpenDataFolder()
+            })
             nxDivider
             Button {
-                logPresented = true
+                showLog()
             } label: {
                 navRow(label: "lc.gameSettings.log".loc) {
                     Text(logRowValue)
@@ -1044,6 +1119,9 @@ struct LCGameSettingsView: View {
                 }
             }
             .buttonStyle(.plain)
+            .lcSettingsFocusable(control: gamepadControl, rowID: "game.log", order: 5003, activate: {
+                showLog()
+            })
         }
     }
 
@@ -1130,13 +1208,15 @@ struct LCGameSettingsView: View {
     @ViewBuilder
     private var profileSections: some View {
         let groups = groupedSettings()
-        ForEach(groups, id: \.title) { group in
+        ForEach(Array(groups.enumerated()), id: \.offset) { groupIndex, group in
             sectionCard(title: group.title) {
-                ForEach(group.rows) { setting in
-                    if setting.id != group.rows.first?.id {
+                ForEach(Array(group.rows.enumerated()), id: \.element.id) { rowIndex, setting in
+                    if rowIndex > 0 {
                         nxDivider
                     }
-                    settingRow(setting)
+                    // 手柄焦点序：档案组占 1000 段（组 * 100 + 行），
+                    // 与页面其余分组的段位划分见各注册点
+                    settingRow(setting, order: 1000 + Double(groupIndex) * 100 + Double(rowIndex))
                 }
             }
         }
@@ -1196,14 +1276,22 @@ struct LCGameSettingsView: View {
     }
 
     @ViewBuilder
-    private func settingRow(_ setting: LCLauncherSetting) -> some View {
+    private func settingRow(_ setting: LCLauncherSetting, order: Double) -> some View {
         let locked = lockedValues[setting.env] != nil
         let value = currentValues[setting.env] ?? setting.defaultValue
+        // 手柄焦点：被 env 锁定的行不可操作、不注册（焦点只落可操作
+        // 行）；未知 kind 是纯展示行，同样不注册
+        let focusControl = locked ? nil : gamepadControl
         switch setting.kind {
         case "choice":
             LCChoiceRow(setting: setting, currentValue: value, locked: locked) { newValue in
                 apply(setting, newValue)
             }
+            .lcSettingsFocusable(control: focusControl, rowID: "profile.\(setting.env)", order: order, activate: {
+                cycleChoice(setting)
+            }, adjust: { delta in
+                stepChoice(setting, by: delta)
+            })
         case "toggle":
             // NX CreamToggleStyle：标签占满左、奶油开关右，行 minHeight 44
             HStack(alignment: .center, spacing: 16) {
@@ -1216,8 +1304,18 @@ struct LCGameSettingsView: View {
             .contentShape(Rectangle())
             .disabled(locked)
             .opacity(locked ? 0.45 : 1)
+            .lcSettingsFocusable(control: focusControl, rowID: "profile.\(setting.env)", order: order, activate: {
+                flipToggle(setting)
+            }, adjust: { _ in
+                flipToggle(setting)
+            })
         case "range":
             rangeRow(setting, locked: locked, value: value)
+                .lcSettingsFocusable(control: focusControl, rowID: "profile.\(setting.env)", order: order, activate: {
+                    stepRange(setting, by: 1)
+                }, adjust: { delta in
+                    stepRange(setting, by: Double(delta))
+                })
         default:
             HStack(spacing: 10) {
                 settingLabelBlock(setting, locked: locked)
@@ -1225,6 +1323,36 @@ struct LCGameSettingsView: View {
                     .foregroundColor(.gray)
             }
         }
+    }
+
+    // MARK: 手柄调值（聚焦行的 activate / adjust 闭包共用；都现读
+    // currentValues，不吃行注册那一刻的值快照）
+
+    private func liveValue(of setting: LCLauncherSetting) -> String {
+        currentValues[setting.env] ?? setting.defaultValue
+    }
+
+    /// 开关翻转（toggle 行的 A 与左 / 右同义）
+    private func flipToggle(_ setting: LCLauncherSetting) {
+        apply(setting, liveValue(of: setting) == setting.onValue ? setting.offValue : setting.onValue)
+    }
+
+    /// 选项步进（choice 行的左 / 右）：到两端停住不绕圈
+    private func stepChoice(_ setting: LCLauncherSetting, by delta: Int) {
+        guard let idx = setting.options.firstIndex(where: { $0.value == liveValue(of: setting) }) else { return }
+        let target = min(max(idx + delta, 0), setting.options.count - 1)
+        if target != idx {
+            apply(setting, setting.options[target].value)
+        }
+    }
+
+    /// 选项轮进（choice 行的 A）：下一项、末项绕回首项——分段条与
+    /// Menu 值行同语义（Menu 弹层是系统呈现、手柄打不开，choice 行
+    /// 靠轮进 / 步进改值，不依赖弹层）
+    private func cycleChoice(_ setting: LCLauncherSetting) {
+        guard !setting.options.isEmpty,
+              let idx = setting.options.firstIndex(where: { $0.value == liveValue(of: setting) }) else { return }
+        apply(setting, setting.options[(idx + 1) % setting.options.count].value)
     }
 
     /// NX RangeControl：行 1 = 标签块 + 值（15 bold 奶油、等宽数字）基线
@@ -1296,6 +1424,9 @@ struct LCGameSettingsView: View {
                 Text("lc.gameSettings.resetDefaults".loc)
             }
             .buttonStyle(LCNXShellButtonStyle())
+            .lcSettingsFocusable(control: gamepadControl, rowID: "reset", order: 6000, activate: {
+                confirmReset = true
+            })
             Text("lc.gameSettings.resetDescription".loc)
                 .font(.system(size: 12.5))
                 .foregroundColor(.primary.opacity(0.45))
@@ -1306,7 +1437,9 @@ struct LCGameSettingsView: View {
 
     private var advancedSection: some View {
         sectionCard(title: "lc.gameSettings.advanced".loc) {
-            NavigationLink {
+            // isActive 绑定承接手柄：A 激活本行置真推进子页、B 在子页
+            // 时由返回桥置假退栈（触控点按照旧走链接自身）
+            NavigationLink(isActive: $advancedPushed) {
                 LCAppSettingsView(model: app)
             } label: {
                 navRow(label: "lc.gameSettings.containerAdvanced".loc) {
@@ -1315,6 +1448,9 @@ struct LCGameSettingsView: View {
                         .foregroundColor(LCNXColor.cream)
                 }
             }
+            .lcSettingsFocusable(control: gamepadControl, rowID: "advanced.container", order: 6100, activate: {
+                advancedPushed = true
+            })
             nxDivider
             // GC 默认隐藏客体自带启动页、点开直进游戏（env 维护
             // DM_LAUNCHER=0）；这一行逐游戏放行：打开后启动维护改
@@ -1330,13 +1466,23 @@ struct LCGameSettingsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 LCCreamSwitch(isOn: showGuestLauncher) { isOn in
-                    showGuestLauncher = isOn
-                    LCGameMods.LauncherGate.setShowsLauncher(isOn, forBundleIdentifier: app.bundleIdentifier)
+                    setGuestLauncher(isOn)
                 }
             }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
+            .lcSettingsFocusable(control: gamepadControl, rowID: "advanced.guestLauncher", order: 6101, activate: {
+                setGuestLauncher(!showGuestLauncher)
+            }, adjust: { _ in
+                setGuestLauncher(!showGuestLauncher)
+            })
         }
+    }
+
+    /// 「显示游戏启动页」开关的写入（触控开关与手柄翻转同路）
+    private func setGuestLauncher(_ on: Bool) {
+        showGuestLauncher = on
+        LCGameMods.LauncherGate.setShowsLauncher(on, forBundleIdentifier: app.bundleIdentifier)
     }
 
     private var noProfileHint: some View {

@@ -234,6 +234,7 @@ enum LCGameCheats {
 /// 件很小，导入在本线程整读整写，不设进度与取消。
 struct LCGameCheatsSectionView: View {
     let app: LCAppModel
+    @Environment(\.lcSettingsGamepadControl) private var gamepadControl
     /// 宿主页面的状态刷新计数：其他组动作后 bump，本组随之重算
     var refreshToken: Int = 0
 
@@ -280,7 +281,14 @@ struct LCGameCheatsSectionView: View {
                 section
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            gamepadControl?.setCovered("cheats", cheatsCovered)
+        }
+        .onDisappear {
+            gamepadControl?.setCovered("cheats", false)
+        }
+        .onChange(of: cheatsCovered) { gamepadControl?.setCovered("cheats", $0) }
         .onChange(of: refreshToken) { _ in reload() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result {
@@ -318,6 +326,11 @@ struct LCGameCheatsSectionView: View {
         }
     }
 
+    /// 本组自己的弹层在场标记（设置页手柄让位用）
+    private var cheatsCovered: Bool {
+        picking || confirmImportOverwrite || confirmDelete || resultMessage != nil
+    }
+
     private var resultPresented: Binding<Bool> {
         Binding(
             get: { resultMessage != nil },
@@ -344,7 +357,7 @@ struct LCGameCheatsSectionView: View {
                                 .fill(Color.primary.opacity(0.06))
                                 .frame(height: 1)
                         }
-                        fileBlock(file)
+                        fileBlock(file, at: index)
                     }
                 }
                 Rectangle()
@@ -366,6 +379,9 @@ struct LCGameCheatsSectionView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .lcSettingsFocusable(control: gamepadControl, rowID: "cheats.import", order: 5950, activate: {
+                    picking = true
+                })
                 Text("lc.cheats.note".loc)
                     .font(.system(size: 12.5))
                     .foregroundColor(.primary.opacity(0.5))
@@ -383,7 +399,7 @@ struct LCGameCheatsSectionView: View {
 
     /// 一个文件块：头行（build ID + 条目数 + 删除）点按展开 / 收起，
     /// 展开后逐条列条目开关。
-    private func fileBlock(_ file: LCGameCheats.CheatFile) -> some View {
+    private func fileBlock(_ file: LCGameCheats.CheatFile, at fileIndex: Int) -> some View {
         let expanded = expandedBuildID == file.buildID
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
@@ -407,6 +423,11 @@ struct LCGameCheatsSectionView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // 文件头行手柄焦点：A 展开 / 收起；删除钮不注册焦点，
+                // 保持触控（与 Mod 删除同口径）
+                .lcSettingsFocusable(control: gamepadControl, rowID: "cheatfile.\(file.buildID)", order: 5500 + Double(fileIndex) * 100, registrationKey: "\(expanded)", activate: {
+                    expandedBuildID = expandedBuildID == file.buildID ? nil : file.buildID
+                })
                 Button {
                     pendingDelete = file
                     confirmDelete = true
@@ -425,7 +446,7 @@ struct LCGameCheatsSectionView: View {
                                 .fill(Color.primary.opacity(0.05))
                                 .frame(height: 1)
                         }
-                        entryRow(file: file, entry: entry)
+                        entryRow(file: file, entry: entry, fileIndex: fileIndex, entryIndex: index)
                     }
                 }
             }
@@ -434,7 +455,7 @@ struct LCGameCheatsSectionView: View {
     }
 
     /// 一行条目：名字 + 开关；master 显示「恒开」不可关
-    private func entryRow(file: LCGameCheats.CheatFile, entry: LCGameCheats.CheatEntry) -> some View {
+    private func entryRow(file: LCGameCheats.CheatFile, entry: LCGameCheats.CheatEntry, fileIndex: Int, entryIndex: Int) -> some View {
         HStack(spacing: 10) {
             Text(entry.name)
                 .font(.system(size: 14))
@@ -452,6 +473,12 @@ struct LCGameCheatsSectionView: View {
             }
         }
         .frame(minHeight: 44)
+        // master 条目不可操作、不注册焦点；其余条目 A 与左右同为翻转
+        .lcSettingsFocusable(control: entry.isMaster ? nil : gamepadControl, rowID: "cheat.\(file.buildID).\(entry.id)", order: 5500 + Double(fileIndex) * 100 + 1 + Double(entryIndex), registrationKey: "\(file.isOn(entry))", activate: {
+            entryBinding(file: file, entry: entry).wrappedValue = !file.isOn(entry)
+        }, adjust: { _ in
+            entryBinding(file: file, entry: entry).wrappedValue = !file.isOn(entry)
+        })
     }
 
     private func entryBinding(file: LCGameCheats.CheatFile, entry: LCGameCheats.CheatEntry) -> Binding<Bool> {

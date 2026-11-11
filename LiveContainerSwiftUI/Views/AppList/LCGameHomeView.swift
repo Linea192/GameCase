@@ -736,6 +736,14 @@ struct LCGameHomeView: View {
     /// 列表层是否有任何弹层 / 面板盖在主页之上（设置面板、隐藏游戏页、
     /// 数据包导入、卸载确认、JIT 流程等）：手柄导航的让位判据，列表层注入
     let overlayPresented: Bool
+    /// 游戏设置面板是否正处最前层（列表层判据：设置面板开着、且没有
+    /// 别的弹层与之并存）：为真时手柄输入离开库、改投设置页焦点
+    /// （handler 切 .settings 模式），见 gamepadNavMode
+    let gameSettingsPresented: Bool
+    /// 设置页手柄控制中枢（列表层持有）：本页把输入层的 settings
+    /// 模式回调接到它；它被设置页自己的弹层盖住（covered）时本页
+    /// 摘 handler 让位，见 gamepadNavActive
+    @ObservedObject var settingsGamepadControl: LCSettingsGamepadControl
 
     var onRun: (LCAppModel) -> Void
     var onSettings: (LCAppModel) -> Void
@@ -882,19 +890,36 @@ struct LCGameHomeView: View {
 
     // MARK: 手柄导航（主页版）
 
-    /// 手柄输入层的总开关：库非空、列表层无弹层、主页自身的状态
-    /// 帮助页没开、App 在前台。任一不成立时输入层摘掉 handler，
-    /// 手柄事件不落到主页。手柄面板不再入判据——面板开着时改走
-    /// panel 模式（见 gamepadNavMode），否则 B 没有关页的路。
+    /// 手柄输入层的总开关：库非空、主页自身的状态帮助页没开、App
+    /// 在前台，且最前层是库 / 手柄面板 / 游戏设置页之一。任一不成
+    /// 立时输入层摘掉 handler，手柄事件不落到主页。手柄面板不再入
+    /// 判据——面板开着时改走 panel 模式（见 gamepadNavMode），否则
+    /// B 没有关页的路；游戏设置页在最前层时走 settings 模式，但设
+    /// 置页被它自己的 sheet / 对话框 / 选图器盖住时 covered 成立、
+    /// 同样摘 handler 让位系统层（最前层优先的最里一层）。
     private var gamepadNavActive: Bool {
-        !apps.isEmpty && !overlayPresented
-            && stateHelpTarget == nil && scenePhase == .active
+        guard !apps.isEmpty, stateHelpTarget == nil, scenePhase == .active else {
+            return false
+        }
+        if gameSettingsPresented {
+            return !settingsGamepadControl.covered
+        }
+        return !overlayPresented
     }
 
-    /// 输入模式随手柄面板开合：面板在 → panel（只路由 B），不在 →
-    /// library（全分工）
+    /// 输入模式按最前层选：游戏设置页（列表层面板，盖在主页之上）
+    /// > 手柄页（主页内面板）> 库
     private var gamepadNavMode: LCGamepadNavMode {
-        controllerPanelPresented ? .panel : .library
+        if gameSettingsPresented {
+            return .settings
+        }
+        return controllerPanelPresented ? .panel : .library
+    }
+
+    /// 设置页焦点环的武装态：正处 settings 模式、handler 在装、手柄
+    /// 在连，三者齐了设置页才画焦点环并接管步进（控制中枢维护）
+    private var gamepadSettingsInputArmed: Bool {
+        gamepadNavMode == .settings && gamepadNavActive && gamepadNav.hasController
     }
 
     private func wireGamepadNav() {
@@ -903,6 +928,17 @@ struct LCGameHomeView: View {
         gamepadNav.onSettingsKey = { gamepadSettings() }
         gamepadNav.onControllersKey = { controllerPanelPresented = true }
         gamepadNav.onPanelBack = { gamepadPanelBack() }
+        gamepadNav.onSettingsMove = { direction in settingsGamepadControl.move(direction) }
+        gamepadNav.onSettingsAdjust = { delta in settingsGamepadControl.adjust(delta) }
+        gamepadNav.onSettingsConfirm = { settingsGamepadControl.activate() }
+        gamepadNav.onSettingsBack = { settingsGamepadControl.back() }
+        syncPanelBackHold()
+    }
+
+    /// 测试子页的 B 长按口径同步：返回桥说要长按（测试子页在最前）
+    /// 输入层就要求按住 0.6s，否则按下边沿立即退页
+    private func syncPanelBackHold() {
+        gamepadNav.panelBackHoldDuration = controllerBackBridge.backHoldRequired ? 0.6 : 0
     }
 
     /// X 键 = 聚焦游戏的游戏设置：与聚焦卡上的设置入口同一回调
@@ -1271,6 +1307,7 @@ struct LCGameHomeView: View {
             isLandscapeLayout = safeSize.width > safeSize.height
             gamepadNav.setMode(gamepadNavMode)
             gamepadNav.setActive(gamepadNavActive)
+            settingsGamepadControl.setInputArmed(gamepadSettingsInputArmed)
         }
         .onDisappear {
             gamepadNav.setActive(false)
@@ -1289,6 +1326,12 @@ struct LCGameHomeView: View {
         }
         .onChange(of: gamepadNavMode) { mode in
             gamepadNav.setMode(mode)
+        }
+        .onChange(of: gamepadSettingsInputArmed) { armed in
+            settingsGamepadControl.setInputArmed(armed)
+        }
+        .onChange(of: controllerBackBridge.backHoldRequired) { _ in
+            syncPanelBackHold()
         }
         .onChange(of: safeSize) { newSize in
             isLandscapeLayout = newSize.width > newSize.height
@@ -3094,11 +3137,15 @@ enum LCGamepadNavDirection {
     case up, down, left, right
 }
 
-/// 手柄输入模式：library = 库界面的全分工；panel = 手柄页打开时只
-/// 路由 B 返回，其余键不落主页（手柄页没有焦点系统、测试子页自己
-/// 轮询读值，都不经本层）。
+/// 手柄输入模式（最前层优先，判据在主页 gamepadNavMode）：library
+/// = 库界面的全分工；panel = 手柄页打开时只路由 B 返回，其余键不
+/// 落主页（手柄页没有焦点系统、测试子页自己轮询读值，都不经本
+/// 层；测试子页在最前时 B 改为长按 0.6s 才退页——面板层内的特例，
+/// 见 panelBackHoldDuration）；settings = 游戏设置页在最前层，输入改投设置页的焦点系统
+/// （上 / 下移焦点、左 / 右调值、A 激活、B 返回，见
+/// LCSettingsGamepadControl）。
 enum LCGamepadNavMode {
-    case library, panel
+    case library, panel, settings
 }
 
 /// 主页手柄导航的输入层：给每个已连接的 extendedGamepad 装
@@ -3108,7 +3155,10 @@ enum LCGamepadNavMode {
 /// （库根没有上一层，B 只在 panel 模式路由：退手柄页子页 / 关页）。
 /// 只在主页激活（setActive(true)）时装 handler——主页让位（弹层
 /// 打开、切后台、离开主页）即摘除；手柄页打开不再摘除、改切 panel
-/// 模式，否则 B 无路关页。手柄断开即 hasController 转假（上层据此
+/// 模式，否则 B 无路关页；游戏设置页在最前层时切 settings 模式，
+/// 输入改投设置页焦点（判据见主页 gamepadNavMode / gamepadNavActive：
+/// 设置页被它自己的 sheet / 对话框盖住时 covered 让位、handler 摘
+/// 除）。手柄断开即 hasController 转假（上层据此
 /// 收起提示条与焦点缩放）。全仓只有本类装 valueChangedHandler
 /// （手柄页的按键测试是轮询读值），不存在抢占。
 /// 摇杆防抖：触发阈值 0.55、取主导轴向定格方向，回中到 0.3 以内
@@ -3122,6 +3172,22 @@ final class LCGamepadNavHandler: ObservableObject {
     var onSettingsKey: (() -> Void)?
     var onControllersKey: (() -> Void)?
     var onPanelBack: (() -> Void)?
+    /// settings 模式的回调组（投给 LCSettingsGamepadControl）：上 / 下
+    /// 在 onSettingsMove、左 / 右换算成 ±1 在 onSettingsAdjust——方向
+    /// 键的语义分岔收在本层，控制中枢只认步进与调值
+    var onSettingsMove: ((LCGamepadNavDirection) -> Void)?
+    var onSettingsAdjust: ((Int) -> Void)?
+    var onSettingsConfirm: (() -> Void)?
+    var onSettingsBack: (() -> Void)?
+
+    /// panel 模式下 B 退页需要的持续按住时长（秒），主页按返回桥
+    /// 的 backHoldRequired 现置：0 = 按下边沿立即退页（手柄页本体，
+    /// 现行口径）；0.6 = 测试子页在最前时——测试页要能测 B 本身，
+    /// 短按只点亮不退页（输入仍被 panel 模式吞住、不落主页），
+    /// 按住满 0.6s 才退页，松手早了不补发（与项目其他长按同口径）
+    var panelBackHoldDuration: TimeInterval = 0
+    private var panelBDown = false
+    private var panelBackWorkItem: DispatchWorkItem?
 
     private(set) var mode: LCGamepadNavMode = .library
 
@@ -3164,6 +3230,8 @@ final class LCGamepadNavHandler: ObservableObject {
         mode = newMode
         pressedEdges.removeAll()
         stickDirection = nil
+        panelBDown = false
+        cancelPanelBackTimer()
     }
 
     private func refreshConnection() {
@@ -3190,6 +3258,8 @@ final class LCGamepadNavHandler: ObservableObject {
         }
         pressedEdges.removeAll()
         stickDirection = nil
+        panelBDown = false
+        cancelPanelBackTimer()
     }
 
     private func handle(_ gamepad: GCExtendedGamepad) {
@@ -3204,17 +3274,77 @@ final class LCGamepadNavHandler: ObservableObject {
         }
         if mode == .panel {
             // 手柄页打开：只路由 B 返回，其余键一律不落主页
-            if edge("buttonB", gamepad.buttonB.isPressed) { onPanelBack?() }
+            handlePanelBack(gamepad.buttonB.isPressed)
             return
         }
-        if edge("dpad.up", gamepad.dpad.up.isPressed) { onMove?(.up) }
-        if edge("dpad.down", gamepad.dpad.down.isPressed) { onMove?(.down) }
-        if edge("dpad.left", gamepad.dpad.left.isPressed) { onMove?(.left) }
-        if edge("dpad.right", gamepad.dpad.right.isPressed) { onMove?(.right) }
+        if edge("dpad.up", gamepad.dpad.up.isPressed) { routeDirection(.up) }
+        if edge("dpad.down", gamepad.dpad.down.isPressed) { routeDirection(.down) }
+        if edge("dpad.left", gamepad.dpad.left.isPressed) { routeDirection(.left) }
+        if edge("dpad.right", gamepad.dpad.right.isPressed) { routeDirection(.right) }
         handleStick(gamepad.leftThumbstick)
+        if mode == .settings {
+            // 设置页在最前：A 激活聚焦行、B 返回一层；X / Y 不接
+            // （开页的 X 已在切模式时清边沿，不会漏进来补发）
+            if edge("buttonA", gamepad.buttonA.isPressed) { onSettingsConfirm?() }
+            if edge("buttonB", gamepad.buttonB.isPressed) { onSettingsBack?() }
+            return
+        }
         if edge("buttonA", gamepad.buttonA.isPressed) { onConfirm?() }
         if edge("buttonX", gamepad.buttonX.isPressed) { onSettingsKey?() }
         if edge("buttonY", gamepad.buttonY.isPressed) { onControllersKey?() }
+    }
+
+    /// 方向事件按模式分流（十字键与摇杆共用）：library 全向投
+    /// onMove；settings 上 / 下 = 移焦点、左 / 右 = 调值 ±1
+    private func routeDirection(_ direction: LCGamepadNavDirection) {
+        switch mode {
+        case .library:
+            onMove?(direction)
+        case .settings:
+            switch direction {
+            case .up, .down: onSettingsMove?(direction)
+            case .left: onSettingsAdjust?(-1)
+            case .right: onSettingsAdjust?(1)
+            }
+        case .panel:
+            break
+        }
+    }
+
+    /// panel 模式的 B：按下边沿起算。panelBackHoldDuration 为 0 时
+    /// 边沿即退页（手柄页本体）；大于 0 时（测试子页在最前）起计时，
+    /// 到点且仍按住、仍在 panel 模式才退页——短按被吞（不退页、
+    /// 不落主页），中途松开取消不补发。B 的点亮由测试页自己的轮询
+    /// 快照驱动，与本计时互不干扰；退页后仍按住的这次 B 不会再
+    /// 触发列表态的立即退页（无新边沿）。
+    private func handlePanelBack(_ pressed: Bool) {
+        guard pressed != panelBDown else {
+            return
+        }
+        panelBDown = pressed
+        if pressed {
+            if panelBackHoldDuration > 0 {
+                cancelPanelBackTimer()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, self.panelBDown, self.isActive, self.mode == .panel else {
+                        return
+                    }
+                    self.panelBackWorkItem = nil
+                    self.onPanelBack?()
+                }
+                panelBackWorkItem = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + panelBackHoldDuration, execute: work)
+            } else {
+                onPanelBack?()
+            }
+        } else {
+            cancelPanelBackTimer()
+        }
+    }
+
+    private func cancelPanelBackTimer() {
+        panelBackWorkItem?.cancel()
+        panelBackWorkItem = nil
     }
 
     /// 按下边沿：只在 false → true 跳变时返回 true
@@ -3242,7 +3372,7 @@ final class LCGamepadNavHandler: ObservableObject {
             ? (x > 0 ? .right : .left)
             : (y > 0 ? .up : .down)
         stickDirection = direction
-        onMove?(direction)
+        routeDirection(direction)
     }
 }
 

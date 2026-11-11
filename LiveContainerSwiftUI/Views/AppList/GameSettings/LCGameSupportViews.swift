@@ -176,6 +176,9 @@ struct LCGameStateHelpContent: View {
     let state: LCGameState
     var onImportDatapack: () -> Void
     var onShowLog: () -> Void
+    /// 设置页手柄控制中枢（设置页根经环境注入；主页帮助页复用本
+    /// 正文时为 nil，焦点修饰自动空转）
+    @Environment(\.lcSettingsGamepadControl) private var gamepadControl
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -222,13 +225,22 @@ struct LCGameStateHelpContent: View {
                     Label("lc.gameSettings.importDatapack".loc, systemImage: "folder")
                 }
                 .buttonStyle(LCStatePillStyle())
+                .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 100, activate: {
+                    onImportDatapack()
+                })
                 .padding(.top, 4)
             case .broken:
                 VStack(spacing: 10) {
                     Button("lc.gameSettings.viewLog".loc) { onShowLog() }
                         .buttonStyle(LCStateShellButtonStyle())
+                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.log", order: 100, activate: {
+                            onShowLog()
+                        })
                     Button("lc.gameSettings.reimportDatapack".loc) { onImportDatapack() }
                         .buttonStyle(LCStateShellButtonStyle())
+                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 101, activate: {
+                            onImportDatapack()
+                        })
                 }
                 .padding(.top, 4)
             }
