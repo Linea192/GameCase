@@ -190,11 +190,14 @@ private struct LCNXShellButtonStyle: ButtonStyle {
 
 /// 恢复默认钮专用平整样式（2026-11-11 用户口径）：该钮原走
 /// LCNXShellButtonStyle 的玻璃分支，在页里读作一颗带渐变高光的大
-/// 胶囊，与同页其它背景框不统一。本样式取消玻璃：填充 / 描边 /
-/// 圆角与同页 sectionCard 完全同口径（surface 填充、hairline 1pt
-/// 描边、圆角 16 的圆角矩形），按下态以 0.08 平色压暗代替玻璃反
-/// 馈；字体（14 semibold）、内距与 minHeight 44 与原钮一致，文字
-/// 与行为不变，深浅两模式同口径（surface / hairline 本就双色定义）。
+/// 胶囊，与同页其它背景框不统一。本样式取消玻璃：填充 / 描边与
+/// 同页 sectionCard 同口径（surface 填充、hairline 1pt 描边），
+/// 按下态以 0.08 平色压暗代替玻璃反馈。圆角用正圆角 Capsule
+/// （半径 = 框高一半、两端正半圆，与宿主设置「外观」胶囊同一
+/// 定义；#119 初版曾取圆角 16 的圆角矩形，装机复验被用户否掉
+/// ——不是正圆角）；字体（14 semibold）、内距与 minHeight 44
+/// 与原钮一致，文字与行为不变，深浅两模式同口径（surface /
+/// hairline 本就双色定义）。
 private struct LCNXFlatButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -202,13 +205,13 @@ private struct LCNXFlatButtonStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundColor(.primary)
-            .background(LCNXColor.surface, in: RoundedRectangle(cornerRadius: 16))
+            .background(LCNXColor.surface, in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
+                Capsule()
                     .fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0))
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 16)
+                Capsule()
                     .strokeBorder(LCNXColor.hairline, lineWidth: 1)
             }
     }
