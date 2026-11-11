@@ -36117,6 +36117,29 @@
         }
       }
     },
+    "lc.controllers.testBackHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长按 B 返回"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold B to go back"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segure B para voltar"
+          }
+        }
+      }
+    },
     "lc.controllers.pressAnyButton": {
       "extractionState": "manual",
       "localizations": {

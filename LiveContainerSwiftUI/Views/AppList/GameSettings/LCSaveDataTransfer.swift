@@ -222,6 +222,9 @@ enum LCSaveDataStore {
 /// 导航行同规格，本文件自备同值样式常量）。存档目录不存在时整组不显示。
 struct LCSaveDataSectionView: View {
     let app: LCAppModel
+    /// 设置页手柄控制中枢（宿主设置页经环境注入）：注册焦点行、
+    /// 本组弹层报 covered（token "save"）
+    @Environment(\.lcSettingsGamepadControl) private var gamepadControl
 
     @State private var sizeText: String?
     @State private var busy = false
@@ -254,10 +257,21 @@ struct LCSaveDataSectionView: View {
             : UIColor.black.withAlphaComponent(0.08)
     })
 
+    /// 本组弹层是否在场（选文件 / 导入确认 / 分享面板 / 结果提示）：
+    /// 在场即手柄让位（报控制中枢 covered）
+    private var saveCovered: Bool {
+        picking || confirmImport || shareItem != nil || resultMessage != nil
+    }
+
     var body: some View {
         if LCSaveDataStore.saveDirectoryURL(for: app) != nil {
             section
-                .onAppear { refreshSize() }
+                .onAppear {
+                    refreshSize()
+                    gamepadControl?.setCovered("save", saveCovered)
+                }
+                .onDisappear { gamepadControl?.setCovered("save", false) }
+                .onChange(of: saveCovered) { gamepadControl?.setCovered("save", $0) }
                 .fileImporter(isPresented: $picking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: false) { result in
                     if case .success(let urls) = result, let url = urls.first {
                         pendingSource = url
@@ -308,6 +322,9 @@ struct LCSaveDataSectionView: View {
                     row(label: "lc.save.export".loc, value: sizeText)
                 }
                 .buttonStyle(.plain)
+                .lcSettingsFocusable(control: gamepadControl, rowID: "save.export", order: 5100, activate: {
+                    runExport()
+                })
                 Rectangle()
                     .fill(Color.primary.opacity(0.06))
                     .frame(height: 1)
@@ -317,6 +334,9 @@ struct LCSaveDataSectionView: View {
                     row(label: "lc.save.import".loc, value: nil)
                 }
                 .buttonStyle(.plain)
+                .lcSettingsFocusable(control: gamepadControl, rowID: "save.import", order: 5101, activate: {
+                    picking = true
+                })
                 if busy {
                     HStack(spacing: 8) {
                         ProgressView()

@@ -91,7 +91,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @StateObject private var runWhenMultitaskAlert = YesNoHelper()
     
     @StateObject private var generatedIconStyleSelector = AlertHelper<GeneratedIconStyle>()
-    
+
+    /// 游戏设置页的手柄控制中枢（焦点登记 / 覆盖态 / 返回桥）：本层
+    /// 持有，注入主页输入层与设置页两头，见 LCSettingsGamepadControl
+    @StateObject private var settingsGamepadControl = LCSettingsGamepadControl()
+
     @State var safariViewOpened = false
     @State var safariViewURL = URL(string: "https://google.com")!
     
@@ -344,6 +348,24 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             || webViewUrlInput.show
                             || installUrlInput.show
                             || jitAlert.show,
+                        // 游戏设置页正处最前层（设置面板开着、且上面
+                        // 列的其余弹层一个都没开）：手柄输入改投设置
+                        // 页焦点（主页切 .settings 模式）
+                        gameSettingsPresented: gameSettingsPanelItem != nil
+                            && !containerSettingsPanelPresented
+                            && !hiddenAppsPresented
+                            && datapackImportRequest == nil
+                            && appPendingUninstall == nil
+                            && !errorShow
+                            && !choosingIPA
+                            && legacySheetItem == nil
+                            && !installReplaceAlert.show
+                            && !runWhenMultitaskAlert.show
+                            && !generatedIconStyleSelector.show
+                            && !webViewUrlInput.show
+                            && !installUrlInput.show
+                            && !jitAlert.show,
+                        settingsGamepadControl: settingsGamepadControl,
                         onRun: { runGame(app: $0) },
                         onSettings: { openGameSettings(app: $0) },
                         onOpenDataFolder: { openGameDataFolder(app: $0) },
@@ -389,7 +411,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             LCGameSettingsView(
                                 app: item.app,
                                 onOpenDataFolder: { openGameDataFolder(app: item.app) },
-                                onClose: { closeGameSettingsPanel() }
+                                onClose: { closeGameSettingsPanel() },
+                                gamepadControl: settingsGamepadControl
                             )
                         }
                         .navigationViewStyle(StackNavigationViewStyle())

@@ -481,6 +481,7 @@ enum LCGameMods {
 /// 排版与 LCSaveDataSectionView 同语言（自带同值常量）。
 struct LCGameModsSectionView: View {
     let app: LCAppModel
+    @Environment(\.lcSettingsGamepadControl) private var gamepadControl
     /// 宿主页面的状态刷新计数：数据包导入等动作关页后 bump，本组随之重算
     var refreshToken: Int = 0
 
@@ -526,7 +527,14 @@ struct LCGameModsSectionView: View {
                 section
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            gamepadControl?.setCovered("mods", modsCovered)
+        }
+        .onDisappear {
+            gamepadControl?.setCovered("mods", false)
+        }
+        .onChange(of: modsCovered) { gamepadControl?.setCovered("mods", $0) }
         .onChange(of: refreshToken) { _ in reload() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
@@ -566,6 +574,11 @@ struct LCGameModsSectionView: View {
         }
     }
 
+    /// 本组自己的弹层在场标记（设置页手柄让位用）
+    private var modsCovered: Bool {
+        picking || confirmImportOverwrite || confirmDelete || resultMessage != nil
+    }
+
     private var resultPresented: Binding<Bool> {
         Binding(
             get: { resultMessage != nil },
@@ -595,6 +608,13 @@ struct LCGameModsSectionView: View {
                                     .frame(height: 1)
                             }
                             modRow(entry, at: index)
+                                .lcSettingsFocusable(control: gamepadControl, rowID: "mod.\(entry.folderName)", order: 5300 + Double(index) * 10, registrationKey: "\(index)-\(entry.isEnabled)", activate: {
+                                    guard !busy else { return }
+                                    runToggle(entry)
+                                }, adjust: {
+                                    guard !busy else { return }
+                                    runMove(entry, direction: $0)
+                                })
                         }
                     }
                     Rectangle()
@@ -616,6 +636,9 @@ struct LCGameModsSectionView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .lcSettingsFocusable(control: gamepadControl, rowID: "mods.import", order: 5450, activate: {
+                        picking = true
+                    })
                 }
                 .disabled(busy)
                 if importing {

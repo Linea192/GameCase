@@ -276,6 +276,9 @@ struct LCGameCloudSavesSectionView: View {
     let app: LCAppModel
     /// 宿主页面的状态刷新计数（与 Mod / 金手指组同一信号）
     var refreshToken: Int = 0
+    /// 设置页手柄控制中枢（宿主设置页经环境注入）：注册焦点行、
+    /// 本组弹层报 covered（token "cloud"）
+    @Environment(\.lcSettingsGamepadControl) private var gamepadControl
 
     @State private var hasContainer = false
     @State private var state: LCGameCloudSaves.State = .notConfigured
@@ -308,7 +311,12 @@ struct LCGameCloudSavesSectionView: View {
                 section
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            reload()
+            gamepadControl?.setCovered("cloud", cloudCovered)
+        }
+        .onDisappear { gamepadControl?.setCovered("cloud", false) }
+        .onChange(of: cloudCovered) { gamepadControl?.setCovered("cloud", $0) }
         .onChange(of: refreshToken) { _ in reload() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
@@ -334,6 +342,11 @@ struct LCGameCloudSavesSectionView: View {
         )
     }
 
+    /// 本组弹层是否在场（选夹 / 结果提示）：在场即手柄让位
+    private var cloudCovered: Bool {
+        picking || resultMessage != nil
+    }
+
     private var section: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("lc.cloud.section".loc.uppercased())
@@ -341,7 +354,13 @@ struct LCGameCloudSavesSectionView: View {
                 .tracking(1.6)
                 .foregroundColor(Self.cream.opacity(0.72))
             VStack(alignment: .leading, spacing: 14) {
+                // 手柄激活 = 选文件夹：未配置态本就是该动作；Menu 态
+                // 里选夹也是各状态共有的首要动作（关闭 / 移除等其余
+                // Menu 项仍走触控弹层）
                 rowWithActions
+                    .lcSettingsFocusable(control: gamepadControl, rowID: "cloud.folder", order: 5200, activate: {
+                        picking = true
+                    })
                 Text("lc.cloud.note".loc)
                     .font(.system(size: 12.5))
                     .foregroundColor(.primary.opacity(0.5))
