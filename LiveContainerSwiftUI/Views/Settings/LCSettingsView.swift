@@ -203,16 +203,29 @@ struct LCSettingsView: View {
                 // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
                 // 填充随现有卡面色、深浅两模式同色口径）。分段控件
                 // 本体仍是系统原生渲染，不动。
-                // 可见留白四边统一 6 的补偿口径（真机截图像素实测）：
-                // #119 曾把行 insets 四边统一为 6，但装机复测可见留
-                // 白仍不一致——左右恰 6.0pt，上下约 9.5pt（上 10.0 /
-                // 下 9.0）。多出的约 3.5pt 不在行边距里：系统分段控
-                // 件在本行中的 frame 高 39pt，其实际绘制的灰色轨道
-                // 只有 32pt 高，竖直方向在 frame 内上下各内缩 3.5pt；
-                // 横向轨道满宽绘制、无内缩，故左右可见留白与 insets
-                // 相等。补偿：上下 insets 由 6 收至 2.5（2.5 + 内部
-                // 内缩 3.5 = 可见 6.0），左右维持 6；只动本行。
+                // 可见留白四边统一 6 的口径（真机截图像素实测，
+                // 1260×2736 @3x；复测同法：量白框与灰色轨道的
+                // 四边距离）：#119/#121 两轮只改行 insets 没修好
+                // 上下——insets 上下由 6 收至 2.5 后，白框仍高
+                // 152px ≈ 51pt，变的只是控件 frame（39 → 约
+                // 46pt）：系统分段控件在 Form 自适应行高里是弹性
+                // 高度，行高被列表的提议高度撑住、控件填满内容
+                // 盒，实绘轨道恒 32pt 在 frame 内居中，insets 减
+                // 多少 frame 涨多少，可见上下留白恒为（行高 −
+                // 32）/ 2 ≈ 9.5（实测上 10.0 / 下 9.0；横向轨道
+                // 满宽绘制、无内缩，左右恒等于 insets = 6.0）。
+                // 同页对照（JIT 启用工具行 47.0pt、默认 32 位模
+                // 拟器行 46.7pt）证明没有整页 51pt 的行高下限，
+                // 是这一行独有。故本轮不再只动 insets，直接定死
+                // 控件高：frame 高 39（#119 时代实测里真实出现
+                // 过的 frame 高，轨道竖直内缩 3.5 / 侧、渲染正
+                // 常），行高 = 39 + 上下 insets 2.5 × 2 = 44，
+                // 可见上下 = 2.5 + 3.5 = 6.0、左右维持 6；另给
+                // 本行 defaultMinListRowHeight 44 作下限守卫，
+                // 只作用于本行，不动其它行。
+                .frame(height: 39)
                 .listRowInsets(EdgeInsets(top: 2.5, leading: 6, bottom: 2.5, trailing: 6))
+                .environment(\.defaultMinListRowHeight, 44)
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)
