@@ -32,6 +32,66 @@ enum JITEnablerType : Int, CaseIterable, Identifiable {
     }
 }
 
+/// UISegmentedControl 的 SwiftUI 承载（仅全局设置页「外观」行用）。
+/// 存在理由是轨道高度：SwiftUI segmented Picker 的轨道恒按控件
+/// 固有高度（实测 32pt）绘制、frame 拉高只会把轨道居中放进更高
+/// 的 frame；而 UISegmentedControl 本体的轨道（背景）是按自身
+/// bounds 满高绘制的，bounds 拉到 39pt 轨道即 39pt，标题文字按
+/// 原生字号居中绘制、不缩放变形。故经 representable 承载，并由
+/// sizeThatFits 把高度钉死为 39 汇报给 List 行测量。外形与交互
+/// 即系统 UISegmentedControl 本身（SwiftUI segmented Picker 的
+/// 底层也是它）。
+private struct GCAppearanceSegmentedControl: UIViewRepresentable {
+    var items: [String]
+    @Binding var selection: Int
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: items)
+        control.selectedSegmentIndex = selection
+        control.addTarget(context.coordinator, action: #selector(Coordinator.valueChanged(_:)), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ uiView: UISegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        if uiView.numberOfSegments != items.count {
+            uiView.removeAllSegments()
+            for (index, title) in items.enumerated() {
+                uiView.insertSegment(withTitle: title, at: index, animated: false)
+            }
+        } else {
+            for (index, title) in items.enumerated() where uiView.titleForSegment(at: index) != title {
+                uiView.setTitle(title, forSegmentAt: index)
+            }
+        }
+        if uiView.selectedSegmentIndex != selection {
+            uiView.selectedSegmentIndex = selection
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        // 高度钉死 39（轨道目标高）；宽度随行提议满宽，
+        // 提议缺失时回退控件固有宽。
+        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: 39)
+    }
+
+    final class Coordinator: NSObject {
+        var parent: GCAppearanceSegmentedControl
+
+        init(_ parent: GCAppearanceSegmentedControl) {
+            self.parent = parent
+        }
+
+        @objc func valueChanged(_ sender: UISegmentedControl) {
+            parent.selection = sender.selectedSegmentIndex
+        }
+    }
+}
+
 struct LCSettingsView: View {
     @State var errorShow = false
     @State var errorInfo = ""
@@ -193,40 +253,41 @@ struct LCSettingsView: View {
                 }
             }
             Section {
-                Picker("lc.settings.appearance".loc, selection: $gcAppearance) {
-                    Text("lc.settings.appearance.dark".loc).tag(0)
-                    Text("lc.settings.appearance.system".loc).tag(1)
-                    Text("lc.settings.appearance.light".loc).tag(2)
-                }
-                .pickerStyle(.segmented)
-                // 背景框（分段控件背后的卡面）改正圆角并贴合高度：
-                // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
-                // 填充随现有卡面色、深浅两模式同色口径）。分段控件
-                // 本体仍是系统原生渲染，不动。
-                // 可见留白四边统一 6 的口径（真机截图像素实测，
-                // 1260×2736 @3x；复测同法：量白框与灰色轨道的
-                // 四边距离）：#119/#121 两轮只改行 insets 没修好
-                // 上下——insets 上下由 6 收至 2.5 后，白框仍高
-                // 152px ≈ 51pt，变的只是控件 frame（39 → 约
-                // 46pt）：系统分段控件在 Form 自适应行高里是弹性
-                // 高度，行高被列表的提议高度撑住、控件填满内容
-                // 盒，实绘轨道恒 32pt 在 frame 内居中，insets 减
-                // 多少 frame 涨多少，可见上下留白恒为（行高 −
-                // 32）/ 2 ≈ 9.5（实测上 10.0 / 下 9.0；横向轨道
-                // 满宽绘制、无内缩，左右恒等于 insets = 6.0）。
-                // 同页对照（JIT 启用工具行 47.0pt、默认 32 位模
-                // 拟器行 46.7pt）证明没有整页 51pt 的行高下限，
-                // 是这一行独有。故本轮不再只动 insets，直接定死
-                // 控件高：frame 高 39（#119 时代实测里真实出现
-                // 过的 frame 高，轨道竖直内缩 3.5 / 侧、渲染正
-                // 常），行高 = 39 + 上下 insets 2.5 × 2 = 44，
-                // 可见上下 = 2.5 + 3.5 = 6.0、左右维持 6；另给
-                // 本行 defaultMinListRowHeight 44 作下限守卫，
-                // 只作用于本行，不动其它行。
+                GCAppearanceSegmentedControl(items: [
+                    "lc.settings.appearance.dark".loc,
+                    "lc.settings.appearance.system".loc,
+                    "lc.settings.appearance.light".loc
+                ], selection: $gcAppearance)
                 .frame(height: 39)
-                .listRowInsets(EdgeInsets(top: 2.5, leading: 6, bottom: 2.5, trailing: 6))
-                .environment(\.defaultMinListRowHeight, 44)
+                .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6))
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
+                // 可见留白四边统一 6 的口径（真机截图像素实测，
+                // 1260×2736 @3x；复测同法：量白框与灰色轨道
+                // 的四边距离）。用户 2026-11-12 拍板改方向：
+                // 白框不动，改滑块背景（轨道）的高度——前四轮
+                // 都在缩白框/争行高（#119/#121 改 insets、
+                // #124 给 Picker 加 .frame(height: 39)，真机
+                // 白框恒 152px ≈ 51pt、轨道恒 32pt 居中，皆无
+                // 效），本轮起行高与白框 Capsule 维持自然
+                // ≈51pt 不动，只把轨道本身从 32 拉到 39：
+                // 行高 51 − 上下 insets 各 6 = 内容高 39，轨道
+                // 与内容同高、行内居中即贴满，四边可见留白
+                // = insets = 6.0（左右现已达标、维持 6）。
+                // 轨道拉高的机制：SwiftUI segmented Picker
+                // 的轨道恒按固有 32 绘制、frame 拉高只居中不
+                // 拉伸，故改经 GCAppearanceSegmentedControl
+                // 承载 UISegmentedControl 本体——其轨道按
+                // bounds 满高绘制，bounds 39 则轨道 39；高
+                // 度由 representable 的 sizeThatFits 钉死 39
+                // 汇报，不走 Picker 的弹性尺寸协商。备选已
+                // 弃：.controlSize 各档的轨道高由系统定、无
+                // 39 的确定口径；scaleEffect 纵向拉伸会把文
+                // 字与选中滑块一并拉变形。绑定仍是同一
+                // gc.appearance 键、三段文案与顺序（深色 /
+                // 跟随系统 / 浅色 = 0 / 1 / 2）不变；控件本
+                // 体即系统原生 UISegmentedControl，深浅两模
+                // 式同口径。预计像素判据：白框仍 152px 不
+                // 变、轨道高 96px → 117px（39pt）。
             } header: {
                 Text("lc.settings.appearance".loc)
             }
