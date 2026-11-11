@@ -199,6 +199,13 @@ struct LCSettingsView: View {
                     Text("lc.settings.appearance.light".loc).tag(2)
                 }
                 .pickerStyle(.segmented)
+                // 背景框（分段控件背后的卡面）改正圆角并贴合高度：
+                // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
+                // 填充随现有卡面色、深浅两模式同色口径），行内边距
+                // 收到与邻近行一致的最小值，不留多余上下空白。分段
+                // 控件本体仍是系统原生渲染，不动。
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)
             }

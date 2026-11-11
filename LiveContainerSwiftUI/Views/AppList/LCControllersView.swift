@@ -368,18 +368,11 @@ struct LCControllersView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 13)
-                .modifier { content in
-                    if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                        content
-                            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
-                            .contentShape(RoundedRectangle(cornerRadius: 16))
-                    } else {
-                        content
-                            .background(Self.surface, in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Self.hairline))
-                            .contentShape(RoundedRectangle(cornerRadius: 16))
-                    }
-                }
+                // 背景框取消玻璃：与同页手柄状态卡同一套平整风格
+                // （surface 填充 + 发丝描边、圆角 16），不再走玻璃分支
+                .background(Self.surface, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Self.hairline))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
             }
             .buttonStyle(.plain)
         }
@@ -596,18 +589,11 @@ private struct LCControllerTestView: View {
                 .padding(.top, 4)
             }
             .frame(maxWidth: 620)
-            .modifier { content in
-                if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    // 测试页主卡换玻璃面（描边保留，压在页面底色上仍有边界）
-                    content
-                        .glassEffect(.regular, in: .rect(cornerRadius: 26))
-                        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.primary.opacity(0.10)))
-                } else {
-                    content
-                        .background(Self.card, in: RoundedRectangle(cornerRadius: 26))
-                        .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.primary.opacity(0.10)))
-                }
-            }
+            // 主卡（演示图背景框）取消玻璃：与其它背景框统一为平整
+            // 风格（卡面色填充 + 同口径描边），不再走玻璃分支；演示
+            // 图素材与分层合成、读数行都不动
+            .background(Self.card, in: RoundedRectangle(cornerRadius: 26))
+            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.primary.opacity(0.10)))
             .padding(16)
             .frame(maxWidth: .infinity)
         }
