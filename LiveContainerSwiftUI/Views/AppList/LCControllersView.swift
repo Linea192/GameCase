@@ -494,9 +494,85 @@ private final class LCBatteryObserver: ObservableObject {
     }
 }
 
+// MARK: - 手柄 HOME 键事件观察（测试页专用）
+
+/// 测试页 HOME 键改走事件驱动：30Hz 轮询读 extendedGamepad.buttonHome
+/// .isPressed 在真机上读不到按下（客体侧 #118 同键同现象——轮询恒假、
+/// pressedChangedHandler 事件能到，改事件驱动后局内 HOME 回库实测有
+/// 效），故与 #118 同构：给每只手柄的 buttonHome 挂单按钮级
+/// pressedChangedHandler，按下状态经 @Published 并入快照呈现（其余键
+/// 与摇杆仍走轮询）。页面出现时 start、消失时 stop，中途连接/断开靠
+/// 通知跟进增删。进页前就按住的 HOME 先记基线、松开前不认，防在库
+/// 里按住 HOME 点进测试页误亮。
+private final class LCControllerHomeEventObserver: ObservableObject {
+    @Published private(set) var homePressed = false
+
+    private var watched: [ObjectIdentifier: GCControllerButtonInput] = [:]
+    private var pressedByController: [ObjectIdentifier: Bool] = [:]
+    private var awaitingRelease: Set<ObjectIdentifier> = []
+    private var centerObservers: [NSObjectProtocol] = []
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        let center = NotificationCenter.default
+        centerObservers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
+            if let controller = note.object as? GCController { self?.watch(controller) }
+        })
+        centerObservers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { [weak self] note in
+            if let controller = note.object as? GCController { self?.unwatch(controller) }
+        })
+        for controller in GCController.controllers() { watch(controller) }
+    }
+
+    func stop() {
+        guard started else { return }
+        started = false
+        centerObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        centerObservers.removeAll()
+        for button in watched.values { button.pressedChangedHandler = nil }
+        watched.removeAll()
+        pressedByController.removeAll()
+        awaitingRelease.removeAll()
+        homePressed = false
+    }
+
+    private func watch(_ controller: GCController) {
+        let id = ObjectIdentifier(controller)
+        guard watched[id] == nil, let home = controller.extendedGamepad?.buttonHome else { return }
+        watched[id] = home
+        pressedByController[id] = false
+        if home.isPressed { awaitingRelease.insert(id) } // 进页前已按住：先等松开
+        home.pressedChangedHandler = { [weak self] _, _, pressed in
+            DispatchQueue.main.async {
+                guard let self, self.started else { return }
+                if pressed {
+                    if self.awaitingRelease.contains(id) { return }
+                    self.pressedByController[id] = true
+                } else {
+                    self.awaitingRelease.remove(id)
+                    self.pressedByController[id] = false
+                }
+                self.homePressed = self.pressedByController.values.contains(true)
+            }
+        }
+    }
+
+    private func unwatch(_ controller: GCController) {
+        let id = ObjectIdentifier(controller)
+        watched[id]?.pressedChangedHandler = nil
+        watched[id] = nil
+        pressedByController[id] = nil
+        awaitingRelease.remove(id)
+        homePressed = pressedByController.values.contains(true)
+    }
+}
+
 // MARK: - 按键测试（NX ButtonTestView 的行为复刻：按键亮起、摇杆移动、扳机填充）
 
-/// 按键测试的一帧快照（测试页轮询填充、Pro 演示图只读呈现）。摇杆
+/// 按键测试的一帧快照（测试页轮询填充、Pro 演示图只读呈现；HOME 例
+/// 外走事件驱动，见 LCControllerHomeEventObserver，呈现时并入）。摇杆
 /// 偏移已按屏幕方向存（refresh 里对轴值取过反），图里直接用。
 private struct LCControllerTestSnapshot {
     var name: String = ""
@@ -513,7 +589,16 @@ private struct LCControllerTestView: View {
     let onBack: () -> Void
 
     @State private var snapshot: LCControllerTestSnapshot?
+    @StateObject private var homeObserver = LCControllerHomeEventObserver()
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
+
+    /// 呈现用快照：轮询快照叠加事件驱动的 HOME 状态（事件一到即重绘，
+    /// 不必等下一拍轮询；轮询读到的 home 恒假、只会被事件置真）
+    private var displaySnapshot: LCControllerTestSnapshot? {
+        guard var s = snapshot else { return nil }
+        if homeObserver.homePressed { s.home = true }
+        return s
+    }
 
     private static let card = Color(UIColor { trait in
         trait.userInterfaceStyle == .dark
@@ -602,7 +687,11 @@ private struct LCControllerTestView: View {
             refresh()
         }
         .onAppear {
+            homeObserver.start()
             refresh()
+        }
+        .onDisappear {
+            homeObserver.stop()
         }
     }
 
@@ -616,7 +705,7 @@ private struct LCControllerTestView: View {
     // MARK: 演示图（Switch Pro 整机轮廓，见 LCProControllerDiagram）
 
     private var diagram: some View {
-        LCProControllerDiagram(snapshot: snapshot ?? LCControllerTestSnapshot())
+        LCProControllerDiagram(snapshot: displaySnapshot ?? LCControllerTestSnapshot())
             .aspectRatio(LCProControllerDiagram.design.width / LCProControllerDiagram.design.height, contentMode: .fit)
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .ignore)
@@ -627,7 +716,7 @@ private struct LCControllerTestView: View {
     // MARK: 快照读取（第一个已连接手柄；扩展手柄优先，微型手柄取其子集）
 
     private var pressedText: String {
-        guard let s = snapshot else {
+        guard let s = displaySnapshot else {
             return "lc.controllers.nothingPressed".loc
         }
         var names: [String] = []
@@ -675,7 +764,7 @@ private struct LCControllerTestView: View {
             s.r2 = pad.rightTrigger.value
             s.menu = pad.buttonMenu.isPressed
             s.options = pad.buttonOptions?.isPressed ?? false
-            s.home = pad.buttonHome?.isPressed ?? false
+            s.home = pad.buttonHome?.isPressed ?? false // 轮询恒读不到（真机实测），HOME 实际走事件驱动、呈现时并入
             s.l3 = pad.leftThumbstickButton?.isPressed ?? false
             s.r3 = pad.rightThumbstickButton?.isPressed ?? false
             s.ls = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value), y: CGFloat(-pad.leftThumbstick.yAxis.value))
