@@ -314,8 +314,17 @@ struct LCGameCloudSavesSectionView: View {
         .onAppear {
             reload()
             gamepadControl?.setCovered("cloud", cloudCovered)
+            // covered 时 B 的落点：只有结果提示可程序化关；选夹是
+            // 系统 fileImporter，B 对它无动作（见控制中枢文件头）
+            gamepadControl?.setOverlayDismissAction("cloud") {
+                if resultMessage != nil { resultMessage = nil; resultTitle = nil; return true }
+                return false
+            }
         }
-        .onDisappear { gamepadControl?.setCovered("cloud", false) }
+        .onDisappear {
+            gamepadControl?.setCovered("cloud", false)
+            gamepadControl?.setOverlayDismissAction("cloud", nil)
+        }
         .onChange(of: cloudCovered) { gamepadControl?.setCovered("cloud", $0) }
         .onChange(of: refreshToken) { _ in reload() }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
@@ -342,7 +351,8 @@ struct LCGameCloudSavesSectionView: View {
         )
     }
 
-    /// 本组弹层是否在场（选夹 / 结果提示）：在场即手柄让位
+    /// 本组弹层是否在场（选夹 / 结果提示）：在场即报 covered
+    /// （底下行输入全吞、B 只走关弹层动作）
     private var cloudCovered: Bool {
         picking || resultMessage != nil
     }

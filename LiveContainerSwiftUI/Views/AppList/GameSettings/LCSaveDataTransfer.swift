@@ -258,7 +258,7 @@ struct LCSaveDataSectionView: View {
     })
 
     /// 本组弹层是否在场（选文件 / 导入确认 / 分享面板 / 结果提示）：
-    /// 在场即手柄让位（报控制中枢 covered）
+    /// 在场即报控制中枢 covered（底下行输入全吞、B 只走关弹层）
     private var saveCovered: Bool {
         picking || confirmImport || shareItem != nil || resultMessage != nil
     }
@@ -269,8 +269,19 @@ struct LCSaveDataSectionView: View {
                 .onAppear {
                     refreshSize()
                     gamepadControl?.setCovered("save", saveCovered)
+                    // covered 时 B 的落点（取消向）：导入确认关掉、结
+                    // 果提示关掉；选文件（fileImporter）与分享面板是
+                    // 系统层，B 对它们无动作
+                    gamepadControl?.setOverlayDismissAction("save") {
+                        if confirmImport { confirmImport = false; return true }
+                        if resultMessage != nil { resultMessage = nil; resultTitle = nil; return true }
+                        return false
+                    }
                 }
-                .onDisappear { gamepadControl?.setCovered("save", false) }
+                .onDisappear {
+                    gamepadControl?.setCovered("save", false)
+                    gamepadControl?.setOverlayDismissAction("save", nil)
+                }
                 .onChange(of: saveCovered) { gamepadControl?.setCovered("save", $0) }
                 .fileImporter(isPresented: $picking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: false) { result in
                     if case .success(let urls) = result, let url = urls.first {

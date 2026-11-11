@@ -741,8 +741,8 @@ struct LCGameHomeView: View {
     /// （handler 切 .settings 模式），见 gamepadNavMode
     let gameSettingsPresented: Bool
     /// 设置页手柄控制中枢（列表层持有）：本页把输入层的 settings
-    /// 模式回调接到它；它被设置页自己的弹层盖住（covered）时本页
-    /// 摘 handler 让位，见 gamepadNavActive
+    /// 模式回调接到它；它被设置页自己的弹层盖住（covered）时输入
+    /// 由中枢吞行、B 只关弹层，见 gamepadNavActive
     @ObservedObject var settingsGamepadControl: LCSettingsGamepadControl
 
     var onRun: (LCAppModel) -> Void
@@ -894,15 +894,17 @@ struct LCGameHomeView: View {
     /// 在前台，且最前层是库 / 手柄面板 / 游戏设置页之一。任一不成
     /// 立时输入层摘掉 handler，手柄事件不落到主页。手柄面板不再入
     /// 判据——面板开着时改走 panel 模式（见 gamepadNavMode），否则
-    /// B 没有关页的路；游戏设置页在最前层时走 settings 模式，但设
-    /// 置页被它自己的 sheet / 对话框 / 选图器盖住时 covered 成立、
-    /// 同样摘 handler 让位系统层（最前层优先的最里一层）。
+    /// B 没有关页的路；游戏设置页在最前层时走 settings 模式——设
+    /// 置页被它自己的弹层盖住（covered）时 handler 不再摘除：输入
+    /// 照投控制中枢，由中枢吞掉移动 / 激活 / 调值、B 只走关弹层，
+    /// 底下行不漏输入、弹层关不掉时 B 也不误退页（GCController 回
+    /// 调只是观察、不消费事件，系统层对弹层自身的处理不受影响）。
     private var gamepadNavActive: Bool {
         guard !apps.isEmpty, stateHelpTarget == nil, scenePhase == .active else {
             return false
         }
         if gameSettingsPresented {
-            return !settingsGamepadControl.covered
+            return true
         }
         return !overlayPresented
     }
@@ -917,9 +919,12 @@ struct LCGameHomeView: View {
     }
 
     /// 设置页焦点环的武装态：正处 settings 模式、handler 在装、手柄
-    /// 在连，三者齐了设置页才画焦点环并接管步进（控制中枢维护）
+    /// 在连、且设置页没被自己的弹层盖住，四者齐了设置页才画焦点
+    /// 环并接管步进（控制中枢维护）；covered 解除后焦点 id 仍在，
+    /// 环原样回到唤出弹层的那一行
     private var gamepadSettingsInputArmed: Bool {
         gamepadNavMode == .settings && gamepadNavActive && gamepadNav.hasController
+            && !settingsGamepadControl.covered
     }
 
     private func wireGamepadNav() {
@@ -3163,7 +3168,8 @@ enum LCGamepadNavDirection {
 /// 层；测试子页在最前时 B 改为长按 0.6s 才退页——面板层内的特例，
 /// 见 panelBackHoldDuration）；settings = 游戏设置页在最前层，输入改投设置页的焦点系统
 /// （上 / 下移焦点、左 / 右调值、A 激活、B 返回，见
-/// LCSettingsGamepadControl）。
+/// LCSettingsGamepadControl；设置页被自己的弹层盖住时中枢吞行、
+/// B 只关弹层，handler 不摘）。
 enum LCGamepadNavMode {
     case library, panel, settings
 }
@@ -3177,8 +3183,8 @@ enum LCGamepadNavMode {
 /// 打开、切后台、离开主页）即摘除；手柄页打开不再摘除、改切 panel
 /// 模式，否则 B 无路关页；游戏设置页在最前层时切 settings 模式，
 /// 输入改投设置页焦点（判据见主页 gamepadNavMode / gamepadNavActive：
-/// 设置页被它自己的 sheet / 对话框盖住时 covered 让位、handler 摘
-/// 除）。手柄断开即 hasController 转假（上层据此
+/// 设置页被它自己的弹层盖住时 handler 不摘、由控制中枢吞行、B 只
+/// 关弹层）。手柄断开即 hasController 转假（上层据此
 /// 收起提示条与焦点缩放）。全仓只有本类装 valueChangedHandler
 /// （手柄页的按键测试是轮询读值），不存在抢占。
 /// 摇杆防抖：触发阈值 0.55、取主导轴向定格方向，回中到 0.3 以内
