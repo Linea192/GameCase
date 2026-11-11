@@ -1635,6 +1635,22 @@ static void LCLaunchCoverCapturePreCoverFlag(void) {
     }
 }
 
+/// 「宿主预盖层期间已收到手柄跳过请求」标记：宿主预盖层不收触摸、派发
+/// 后进程即被 SIGKILL，盖层期间的手柄按键在宿主侧只能落成跨进程请
+/// 求——宿主 LCLaunchPreCover 在预盖层期间监听到任意数字键新边沿时写
+/// 此键（与预盖层标记同一通道），新进程在 LiveContainerMain 与预盖层
+/// 标记同址捕获并消费（一次性语义，捕获即删键），本盖层上盖后立即按
+/// 点按同路兑现撤盖。键名与宿主侧 LCLaunchPreCover.gamepadSkipDefaultsKey
+/// 两侧同字面，勿改名。
+static BOOL lcLaunchCoverGamepadSkipRequested;
+static NSString *const LCLaunchCoverGamepadSkipDefaultsKey = @"GCLaunchCoverGamepadSkip";
+static void LCLaunchCoverCaptureGamepadSkipFlag(void) {
+    lcLaunchCoverGamepadSkipRequested = [lcUserDefaults boolForKey:LCLaunchCoverGamepadSkipDefaultsKey];
+    if (lcLaunchCoverGamepadSkipRequested) {
+        [lcUserDefaults removeObjectForKey:LCLaunchCoverGamepadSkipDefaultsKey];
+    }
+}
+
 static NSString *LCLaunchCoverHintText(void) {
     NSString *key = @"lc.launchCover.skipHint";
     NSString *lang = lcLaunchHostLanguage;
@@ -1960,8 +1976,12 @@ static UIImage *LCLaunchCoverResolveImage(NSString *bundlePath, NSString *bundle
 @property (nonatomic, copy) NSString *title;
 /// 本次启动宿主侧已呈现预盖层（交接语境）：attach 跳过罩/信息组入场淡入
 @property (nonatomic) BOOL preCoverPresented;
+/// 本次启动宿主预盖层期间已收到手柄跳过请求（交接语境）：attach 后立即兑现撤盖
+@property (nonatomic) BOOL preCoverSkipRequested;
 + (instancetype)sharedHandler;
 - (void)beginObserving;
+/// 手柄跳过监听（盖层可见期间任意数字键新边沿走点按同路撤盖）
+- (void)installGamepadSkipWatch;
 - (void)setResolvedCoverImage:(UIImage *)image;
 - (void)guestFirstFrameDidRender;
 - (void)evaluateDismissCondition;
@@ -2062,6 +2082,14 @@ static NSString *LCLaunchCoverWindowDesc(UIWindow *w) {
     CFTimeInterval _attachTime;
     NSMutableSet<UIWindow *> *_observedWindows;
     BOOL _geometryObserving;
+    // 手柄跳过：已挂 pressedChangedHandler 的手柄、装监听时已按住的键
+    // （基线，松开前不认其边沿）、连接/断开通知令牌、上盖前先到的边沿
+    // 记账（上盖后立即兑现，与宿主交接请求同路）
+    NSMutableSet<GCController *> *_skipWatchedControllers;
+    NSMutableSet<GCControllerButtonInput *> *_skipBaselineButtons;
+    NSMutableArray<id<NSObject>> *_skipNotificationObservers;
+    BOOL _skipWatchInstalled;
+    BOOL _gamepadSkipPending;
 }
 
 + (instancetype)sharedHandler {
@@ -2215,6 +2243,13 @@ static NSString *LCLaunchCoverWindowDesc(UIWindow *w) {
     // 撤盖看门狗自上盖起跑：周期重估撤盖公式，不依赖信号/上盖任一单次
     // 事件送达（见「撤盖看门狗」段的失效路径枚举）
     [self startDismissWatchdog];
+    // 手柄跳过兑现：宿主预盖层期间的交接请求、或本进程监听装好后上盖
+    // 前先到的按键边沿——盖已上好，立即走点按同路撤盖，不等公式
+    if (self.preCoverSkipRequested || _gamepadSkipPending) {
+        LCLaunchCoverLog(@"上盖后兑现手柄跳过请求（交接请求=%d 先行边沿=%d），走点按同路撤盖",
+                         self.preCoverSkipRequested, _gamepadSkipPending);
+        [self dismissWithReason:@"gamepad" duration:0.3];
+    }
 }
 
 - (void)guestFirstFrameDidRender {
@@ -2227,6 +2262,126 @@ static NSString *LCLaunchCoverWindowDesc(UIWindow *w) {
     // 兜底检查点：撤盖判定前强制与客体主窗对一次几何，防错位被带进淡出
     [self alignCoverToGuestWindowWithReason:@"first-frame" checkpoint:YES];
     [self evaluateDismissCondition];
+}
+
+#pragma mark 手柄跳过（盖层期间按键撤盖）
+
+// 盖层只认点屏跳过时手柄用户必须伸手点屏（用户实测提出）。本节与
+// #118 同构：给每只手柄的数字键挂单按钮级 pressedChangedHandler，新
+// 按下边沿走与点屏跳过完全相同的撤盖入口（dismissWithReason:duration:、
+// 同 0.3s 淡出，日志来源记 gamepad 以便分辨）；撤盖公式/最短显示/看
+// 门狗一律不动，无边沿时行为与从前逐字一致。
+// 监听点在 LCLaunchCoverInstall（跳客体 main 前，与盖层同址同门控，
+// SideStore/LiveProcess 不装）：自此之后、含上盖前的边沿都接得住——
+// 上盖前先到的边沿记 _gamepadSkipPending，attach 末尾立即兑现；宿主
+// 预盖层期间的边沿走跨进程交接（preCoverSkipRequested，同址兑现），
+// 两路到 attach 只兑现一次（dismissWithReason 的 _dismissed 守卫兜底）。
+// 防误触基线：装监听时已按住的键（典型即在库里按 A 开始游戏、手指还
+// 没松）先记基线，其后续边沿一律不认、松开才清基线——只有盖层呈现
+// 之后新产生的按下边沿才算跳过。摇杆轴不挂（漂移不算按键），扳机与
+// L3/R3 是数字键面、照常计入。
+// HOME 不在本节名单：buttonHome 的 pressedChangedHandler 是单槽，客
+// 体侧已被 #118 的回库监听独占——盖层期间按 HOME 直接回库（强于跳
+// 过），本节若抢槽会把回库顶掉，故刻意排除并在此注明。
+- (void)installGamepadSkipWatch {
+    if (_skipWatchInstalled) return;
+    _skipWatchInstalled = YES;
+    _skipWatchedControllers = [NSMutableSet set];
+    _skipBaselineButtons = [NSMutableSet set];
+    _skipNotificationObservers = [NSMutableArray array];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    __weak LCLaunchCoverHandler *weakSelf = self;
+    [_skipNotificationObservers addObject:
+        [center addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) {
+            [weakSelf watchSkipControllerIfNeeded:(GCController *)note.object];
+        }]];
+    [_skipNotificationObservers addObject:
+        [center addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue
+                        usingBlock:^(NSNotification *note) {
+            [weakSelf unwatchSkipController:(GCController *)note.object];
+        }]];
+    for (GCController *controller in GCController.controllers) {
+        [self watchSkipControllerIfNeeded:controller];
+    }
+    LCLaunchCoverLog(@"手柄跳过监听已装：盖层期间任意数字键新边沿走点按同路撤盖（HOME 归 #118 回库、不在此列）");
+}
+
+/// 数字键全集（extendedGamepad；不含双摇杆轴、不含 buttonHome，理由见段首）
+- (NSArray<GCControllerButtonInput *> *)skipButtonsForPad:(GCExtendedGamepad *)pad {
+    NSMutableArray<GCControllerButtonInput *> *buttons = [NSMutableArray arrayWithObjects:
+        pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY,
+        pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right,
+        pad.leftShoulder, pad.rightShoulder,
+        pad.leftTrigger, pad.rightTrigger,
+        pad.buttonMenu, nil];
+    if (pad.buttonOptions) [buttons addObject:pad.buttonOptions];
+    if (pad.leftThumbstickButton) [buttons addObject:pad.leftThumbstickButton];
+    if (pad.rightThumbstickButton) [buttons addObject:pad.rightThumbstickButton];
+    return buttons;
+}
+
+- (void)watchSkipControllerIfNeeded:(GCController *)controller {
+    if (!controller || [_skipWatchedControllers containsObject:controller]) return;
+    GCExtendedGamepad *pad = controller.extendedGamepad;
+    if (!pad) return; // 无扩展档案的手柄无数字键全集，跳过
+    [_skipWatchedControllers addObject:controller];
+    __weak LCLaunchCoverHandler *weakSelf = self;
+    for (GCControllerButtonInput *button in [self skipButtonsForPad:pad]) {
+        if (button.isPressed) [_skipBaselineButtons addObject:button]; // 装监听时已按住：基线
+        button.pressedChangedHandler = ^(GCControllerButtonInput *b, float value, BOOL pressed) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf gamepadSkipButton:b pressed:pressed];
+            });
+        };
+    }
+}
+
+- (void)unwatchSkipController:(GCController *)controller {
+    if (!controller || ![_skipWatchedControllers containsObject:controller]) return;
+    GCExtendedGamepad *pad = controller.extendedGamepad;
+    if (pad) {
+        for (GCControllerButtonInput *button in [self skipButtonsForPad:pad]) {
+            button.pressedChangedHandler = nil;
+            [_skipBaselineButtons removeObject:button];
+        }
+    }
+    [_skipWatchedControllers removeObject:controller];
+}
+
+- (void)gamepadSkipButton:(GCControllerButtonInput *)button pressed:(BOOL)pressed {
+    if (!pressed) {
+        [_skipBaselineButtons removeObject:button]; // 松开只清基线，不动作
+        return;
+    }
+    if ([_skipBaselineButtons containsObject:button]) return; // 呈现前按住的延续，不算新边沿
+    if (_dismissed) return;
+    if (!_attached) {
+        if (!_gamepadSkipPending) {
+            _gamepadSkipPending = YES;
+            LCLaunchCoverLog(@"手柄跳过：上盖前收到按键新边沿，先记账，上盖后立即兑现");
+        }
+        return;
+    }
+    LCLaunchCoverLog(@"手柄跳过：盖层期间按键新边沿，走点按同路撤盖");
+    [self dismissWithReason:@"gamepad" duration:0.3];
+}
+
+- (void)uninstallGamepadSkipWatch {
+    if (!_skipWatchInstalled) return;
+    _skipWatchInstalled = NO;
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    for (id<NSObject> token in _skipNotificationObservers) [center removeObserver:token];
+    [_skipNotificationObservers removeAllObjects];
+    for (GCController *controller in _skipWatchedControllers) {
+        GCExtendedGamepad *pad = controller.extendedGamepad;
+        if (!pad) continue;
+        for (GCControllerButtonInput *button in [self skipButtonsForPad:pad]) {
+            button.pressedChangedHandler = nil;
+        }
+    }
+    [_skipWatchedControllers removeAllObjects];
+    [_skipBaselineButtons removeAllObjects];
 }
 
 #pragma mark 撤盖看门狗（条件式周期重估）
@@ -2486,8 +2641,10 @@ static NSString *LCLaunchCoverWindowDesc(UIWindow *w) {
     // （须在 _dismissed 置位前调，对齐以未撤盖为前提）
     [self alignCoverToGuestWindowWithReason:@"pre-dismiss" checkpoint:YES];
     _dismissed = YES;
+    [self uninstallGamepadSkipWatch]; // 任一来源撤盖都摘手柄跳过监听，零残留
     LCLaunchCoverTeardownFirstFrameHook();
-    // 触发来源三值：formula=看门狗判定公式满足 / tap=点按跳过 / fallback-30s=30s 兜底
+    // 触发来源四值：formula=看门狗判定公式满足 / tap=点按跳过 /
+    // gamepad=手柄跳过（与 tap 同路同淡出） / fallback-30s=30s 兜底
     LCLaunchCoverLog(@"撤盖：触发来源=%@ 上盖总时长 %.0fms 淡出 %.2fs",
                      reason, (CACurrentMediaTime() - _attachTime) * 1000.0, duration);
     UIWindow *window = _window;
@@ -2514,8 +2671,13 @@ static void LCLaunchCoverInstall(NSString *bundlePath, NSString *bundleId, NSStr
     LCLaunchCoverLog(@"宿主侧预盖层标记=%@（LiveContainerMain 跳 invokeAppMain 前捕获并消费）",
                      lcLaunchPreCoverPresented ? @"有（交接语境）" : @"无（常规入场）");
     handler.preCoverPresented = lcLaunchPreCoverPresented;
+    LCLaunchCoverLog(@"宿主侧手柄跳过请求=%@（预盖层期间按键，LiveContainerMain 同址捕获并消费）",
+                     lcLaunchCoverGamepadSkipRequested ? @"有（上盖后立即兑现）" : @"无");
+    handler.preCoverSkipRequested = lcLaunchCoverGamepadSkipRequested;
     // 首帧信号钩子必须赶在跳客体 main 前装好，才不会漏掉第一块 drawable
     LCLaunchCoverInstallFirstFrameHook();
+    // 手柄跳过监听同址装好：上盖前的边沿先记账、盖层期间的边沿直接撤盖
+    [handler installGamepadSkipWatch];
     [handler beginObserving];
     NSString *pathCopy = [bundlePath copy];
     NSString *idCopy = [bundleId copy];
@@ -3139,6 +3301,9 @@ int LiveContainerMain(int argc, char *argv[]) {
         // 同址捕获并消费宿主侧预盖层标记（同一偏好域改写风险、同一通道）：
         // 宿主 runApp 派发前写入，客体盖层据此跳过罩/信息组入场淡入
         LCLaunchCoverCapturePreCoverFlag();
+        // 同址捕获宿主预盖层期间的手柄跳过请求（同一通道、同一一次性
+        // 语义），客体盖层上盖后立即兑现
+        LCLaunchCoverCaptureGamepadSkipFlag();
         NSString *appError = invokeAppMain(selectedApp, selectedContainer, argc, argv);
         if (appError) {
             if(isLiveProcess) {

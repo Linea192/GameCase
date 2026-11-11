@@ -47,16 +47,31 @@
 //
 
 import UIKit
+import GameController
 
 final class LCLaunchPreCover {
 
     /// 与 LCBootstrap 的 LCLaunchCoverCapturePreCoverFlag 同一键，两侧勿改名
     static let presentedDefaultsKey = "GCLaunchPreCoverPresented"
+    /// 手柄跳过请求键：预盖层期间任意数字键新边沿写此键，客体进程在
+    /// LiveContainerMain 与预盖层标记同址捕获并消费，客体盖层上盖后立
+    /// 即按点按同路兑现撤盖。与 LCBootstrap 的
+    /// LCLaunchCoverGamepadSkipDefaultsKey 两侧同字面，勿改名
+    static let gamepadSkipDefaultsKey = "GCLaunchCoverGamepadSkip"
 
     private static var window: UIWindow?
     private static var coverView: LCLaunchPreCoverView?
     private static var generation = 0
     private static var logContainerFolderName: String?
+
+    // 手柄跳过监听（预盖层期间）：已挂 pressedChangedHandler 的键、装
+    // 监听时已按住的键（基线，松开前不认）、通知令牌、本次呈现是否已
+    // 写过跳过请求（只写第一次边沿）
+    private static var skipWatchedButtons: [ObjectIdentifier: GCControllerButtonInput] = [:]
+    private static var skipBaselineButtons: Set<ObjectIdentifier> = []
+    private static var skipCenterObservers: [NSObjectProtocol] = []
+    private static var skipWatchInstalled = false
+    private static var skipRequestWritten = false
 
     // MARK: 呈现 / 撤除
 
@@ -68,10 +83,14 @@ final class LCLaunchPreCover {
             return
         }
         teardownWindow()
+        uninstallGamepadSkipWatch()
         generation += 1
         let gen = generation
         logContainerFolderName = containerFolderName
         UserDefaults.standard.set(true, forKey: presentedDefaultsKey)
+        // 上一局若有未被消费的跳过请求残留（派发失败等），先清掉防误伤本局
+        UserDefaults.standard.removeObject(forKey: gamepadSkipDefaultsKey)
+        skipRequestWritten = false
 
         guard let scene = activeWindowScene() else {
             appendLog("预盖层放弃：无可用窗口场景（标记已置，客体侧将按交接语境跳过淡入）")
@@ -103,6 +122,7 @@ final class LCLaunchPreCover {
         win.isHidden = false
         window = win
         coverView = view
+        installGamepadSkipWatch()
         appendLog("预盖层已呈现：标题=\(app.appInfo.displayName()) 宿主 bounds=\(Int(bounds.width))x\(Int(bounds.height)) 朝向=\(portrait ? "竖屏（横屏画布+旋转 +π/2）" : "横屏（画布即 bounds）") 封面解析中")
 
         // 封面解析不阻塞派发：后台走库侧同链，到后主线程换入
@@ -133,8 +153,12 @@ final class LCLaunchPreCover {
             return
         }
         teardownWindow()
+        uninstallGamepadSkipWatch()
         generation += 1
         UserDefaults.standard.removeObject(forKey: presentedDefaultsKey)
+        // 跳过请求一并清：本局没派出去，残留会被下一局客体盖层误兑现
+        UserDefaults.standard.removeObject(forKey: gamepadSkipDefaultsKey)
+        skipRequestWritten = false
         appendLog("预盖层已撤除：派发失败，清标记（宿主进程存活）")
     }
 
@@ -142,6 +166,93 @@ final class LCLaunchPreCover {
         window?.isHidden = true
         window = nil
         coverView = nil
+    }
+
+    // MARK: 手柄跳过（预盖层期间）
+
+    /// 预盖层不收触摸、宿主进程派发后即被 SIGKILL：这段时间的手柄跳过
+    /// 在宿主侧只能落成一个跨进程请求——任意数字键新边沿写跳过键，客
+    /// 体进程捕获后在客体盖层上盖时立即兑现（点按同路撤盖）；预盖层窗
+    /// 口本身不撤（它必须是宿主进程的最后一帧，撤掉会重新露出交棒
+    /// morph 的库界面）。与客体侧盖层监听同口径：单按钮级
+    /// pressedChangedHandler、装监听时已按住的键记基线松开前不认（典
+    /// 型即在库里按 A 开始游戏的那次按下，手指还没松）、摇杆轴不挂、
+    /// HOME 不在名单（其语义是回库、归客体侧 #118，不作跳过）。
+    private static func installGamepadSkipWatch() {
+        guard !skipWatchInstalled else { return }
+        skipWatchInstalled = true
+        let center = NotificationCenter.default
+        skipCenterObservers.append(center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { note in
+            if let controller = note.object as? GCController { watchSkipController(controller) }
+        })
+        skipCenterObservers.append(center.addObserver(forName: .GCControllerDidDisconnect, object: nil, queue: .main) { note in
+            if let controller = note.object as? GCController { unwatchSkipController(controller) }
+        })
+        for controller in GCController.controllers() { watchSkipController(controller) }
+        appendLog("预盖层手柄跳过监听已装：任意数字键新边沿写跳过请求、客体盖层上盖后兑现（HOME 不在此列）")
+    }
+
+    private static func uninstallGamepadSkipWatch() {
+        guard skipWatchInstalled else { return }
+        skipWatchInstalled = false
+        skipCenterObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        skipCenterObservers.removeAll()
+        for button in skipWatchedButtons.values { button.pressedChangedHandler = nil }
+        skipWatchedButtons.removeAll()
+        skipBaselineButtons.removeAll()
+    }
+
+    /// 数字键全集（extendedGamepad；不含双摇杆轴、不含 buttonHome，理由见段首）
+    private static func skipButtons(of pad: GCExtendedGamepad) -> [GCControllerButtonInput] {
+        var buttons: [GCControllerButtonInput] = [
+            pad.buttonA, pad.buttonB, pad.buttonX, pad.buttonY,
+            pad.dpad.up, pad.dpad.down, pad.dpad.left, pad.dpad.right,
+            pad.leftShoulder, pad.rightShoulder,
+            pad.leftTrigger, pad.rightTrigger,
+            pad.buttonMenu,
+        ]
+        if let options = pad.buttonOptions { buttons.append(options) }
+        if let l3 = pad.leftThumbstickButton { buttons.append(l3) }
+        if let r3 = pad.rightThumbstickButton { buttons.append(r3) }
+        return buttons
+    }
+
+    private static func watchSkipController(_ controller: GCController) {
+        guard let pad = controller.extendedGamepad else { return }
+        for button in skipButtons(of: pad) {
+            let id = ObjectIdentifier(button)
+            guard skipWatchedButtons[id] == nil else { continue }
+            skipWatchedButtons[id] = button
+            if button.isPressed { skipBaselineButtons.insert(id) } // 装监听时已按住：基线
+            button.pressedChangedHandler = { btn, _, pressed in
+                DispatchQueue.main.async { gamepadSkipButton(btn, pressed: pressed) }
+            }
+        }
+    }
+
+    private static func unwatchSkipController(_ controller: GCController) {
+        guard let pad = controller.extendedGamepad else { return }
+        for button in skipButtons(of: pad) {
+            let id = ObjectIdentifier(button)
+            if skipWatchedButtons[id] != nil {
+                button.pressedChangedHandler = nil
+                skipWatchedButtons[id] = nil
+            }
+            skipBaselineButtons.remove(id)
+        }
+    }
+
+    private static func gamepadSkipButton(_ button: GCControllerButtonInput, pressed: Bool) {
+        let id = ObjectIdentifier(button)
+        if !pressed {
+            skipBaselineButtons.remove(id) // 松开只清基线，不动作
+            return
+        }
+        if skipBaselineButtons.contains(id) { return } // 呈现前按住的延续，不算新边沿
+        guard skipWatchInstalled, !skipRequestWritten else { return }
+        skipRequestWritten = true
+        UserDefaults.standard.set(true, forKey: gamepadSkipDefaultsKey)
+        appendLog("预盖层期间手柄按键新边沿：已写跳过请求，客体盖层上盖后立即兑现撤盖")
     }
 
     private static func activeWindowScene() -> UIWindowScene? {
