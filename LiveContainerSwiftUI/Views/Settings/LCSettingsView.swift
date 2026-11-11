@@ -38,9 +38,18 @@ enum JITEnablerType : Int, CaseIterable, Identifiable {
 /// 的 frame；而 UISegmentedControl 本体的轨道（背景）是按自身
 /// bounds 满高绘制的，bounds 拉到 39pt 轨道即 39pt，标题文字按
 /// 原生字号居中绘制、不缩放变形。故经 representable 承载，并由
-/// sizeThatFits 把高度钉死为 39 汇报给 List 行测量。外形与交互
-/// 即系统 UISegmentedControl 本身（SwiftUI segmented Picker 的
-/// 底层也是它）。
+/// 承载控件的 intrinsicContentSize 把高度钉死为 39 汇报给 List
+/// 行测量（representable 的 sizeThatFits(_:uiView:context:) 是
+/// iOS 16+ API，工程部署目标 15.0 不可用，不用它）。外形与交
+/// 互即系统 UISegmentedControl 本身（SwiftUI segmented Picker
+/// 的底层也是它）。
+private final class GCAppearanceSegmentedControlView: UISegmentedControl {
+    override var intrinsicContentSize: CGSize {
+        // 宽度不设固有值（随行提议满宽），高度钉死 39 = 轨道目标高。
+        CGSize(width: UIView.noIntrinsicMetric, height: 39)
+    }
+}
+
 private struct GCAppearanceSegmentedControl: UIViewRepresentable {
     var items: [String]
     @Binding var selection: Int
@@ -49,14 +58,14 @@ private struct GCAppearanceSegmentedControl: UIViewRepresentable {
         Coordinator(self)
     }
 
-    func makeUIView(context: Context) -> UISegmentedControl {
-        let control = UISegmentedControl(items: items)
+    func makeUIView(context: Context) -> GCAppearanceSegmentedControlView {
+        let control = GCAppearanceSegmentedControlView(items: items)
         control.selectedSegmentIndex = selection
         control.addTarget(context.coordinator, action: #selector(Coordinator.valueChanged(_:)), for: .valueChanged)
         return control
     }
 
-    func updateUIView(_ uiView: UISegmentedControl, context: Context) {
+    func updateUIView(_ uiView: GCAppearanceSegmentedControlView, context: Context) {
         context.coordinator.parent = self
         if uiView.numberOfSegments != items.count {
             uiView.removeAllSegments()
@@ -71,12 +80,6 @@ private struct GCAppearanceSegmentedControl: UIViewRepresentable {
         if uiView.selectedSegmentIndex != selection {
             uiView.selectedSegmentIndex = selection
         }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
-        // 高度钉死 39（轨道目标高）；宽度随行提议满宽，
-        // 提议缺失时回退控件固有宽。
-        CGSize(width: proposal.width ?? uiView.intrinsicContentSize.width, height: 39)
     }
 
     final class Coordinator: NSObject {
@@ -278,8 +281,8 @@ struct LCSettingsView: View {
                 // 拉伸，故改经 GCAppearanceSegmentedControl
                 // 承载 UISegmentedControl 本体——其轨道按
                 // bounds 满高绘制，bounds 39 则轨道 39；高
-                // 度由 representable 的 sizeThatFits 钉死 39
-                // 汇报，不走 Picker 的弹性尺寸协商。备选已
+                // 度由承载控件的 intrinsicContentSize 钉死
+                // 39 汇报，不走 Picker 的弹性尺寸协商。备选已
                 // 弃：.controlSize 各档的轨道高由系统定、无
                 // 39 的确定口径；scaleEffect 纵向拉伸会把文
                 // 字与选中滑块一并拉变形。绑定仍是同一
