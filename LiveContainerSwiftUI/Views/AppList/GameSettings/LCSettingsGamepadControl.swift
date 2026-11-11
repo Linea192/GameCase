@@ -161,6 +161,18 @@ extension EnvironmentValues {
 
 // MARK: - 可聚焦行修饰器
 
+/// 焦点环口径（按注册情形分）：cardRow = 注册视图是卡内纯行（视觉
+/// 本体是卡面，行自身无背景形状），环按 #119 几何外扩到卡内边距里；
+/// inset* = 注册视图即视觉元素本体（自带背景形状的独立钮，如恢复
+/// 默认钮、状态帮助的胶囊/圆角钮），外扩环会悬在元素外且形状对不
+/// 上——环收进元素 bounds 内、跟随元素自身形状（Capsule 或同心折
+/// 算后的圆角矩形）。颜色 / 线宽 / 垫底两口径一致，只差几何。
+enum LCSettingsFocusRingStyle {
+    case cardRow
+    case insetCapsule
+    case insetRoundedRect(cornerRadius: CGFloat)
+}
+
 /// 焦点环与页面视觉同语言：奶油描边（1.5pt）+ 同色极淡垫底，不放
 /// 大、不位移（与库焦点的缩放定版互不相干——那是库卡片的语言，设
 /// 置行照 NX 行语言只做描边指示）。环只在 inputArmed 且本行聚焦时
@@ -174,11 +186,18 @@ extension EnvironmentValues {
 /// 条线上；纵向与行内容留 5pt 间隙（卡内行距 14 > 2×5、金手指条
 /// 目行上下邻接内容距行缘 >5，均不侵邻行），框高随行实际高度走；
 /// 圆角 15 与外扩量同心折算（原行圆角 10 + 5）。
+/// 独立元素口径（2026-11-11 再修）：「恢复默认设置」钮独立成组、
+/// 注册视图就是钮本体，外扩环比钮大一圈悬在框外（用户截图实证），
+/// 且钮经 #121 改 Capsule 后圆角矩形环更对不上形。此类元素改走
+/// LCSettingsFocusRingStyle 的 inset 口径：环内缩进元素 bounds、
+/// 形状跟随元素（Capsule 半径随高一半、圆角矩形同心折算），卡内
+/// 行几何一字不动。
 private struct LCSettingsFocusableModifier: ViewModifier {
     @ObservedObject var control: LCSettingsGamepadControl
     let rowID: String
     let order: Double
     let registrationKey: String
+    let ringStyle: LCSettingsFocusRingStyle
     let activate: () -> Void
     let adjust: ((Int) -> Void)?
 
@@ -193,6 +212,9 @@ private struct LCSettingsFocusableModifier: ViewModifier {
     private static let focusOutsetX: CGFloat = 10
     private static let focusOutsetY: CGFloat = 5
     private static let focusCornerRadius: CGFloat = 15
+    /// 独立元素口径下环相对元素 bounds 的内缩量：描边（strokeBorder
+    /// 向内收）整幅落在元素内侧，形状由元素自身形状决定
+    private static let focusInset: CGFloat = 2
 
     private var isFocused: Bool {
         control.inputArmed && control.focusedID == rowID
@@ -202,19 +224,12 @@ private struct LCSettingsFocusableModifier: ViewModifier {
         content
             .background {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
-                        .fill(Self.focusCream.opacity(0.08))
-                        .padding(.horizontal, -Self.focusOutsetX)
-                        .padding(.vertical, -Self.focusOutsetY)
+                    ringFillLayer
                 }
             }
             .overlay {
                 if isFocused {
-                    RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
-                        .strokeBorder(Self.focusCream, lineWidth: 1.5)
-                        .padding(.horizontal, -Self.focusOutsetX)
-                        .padding(.vertical, -Self.focusOutsetY)
-                        .allowsHitTesting(false)
+                    ringStrokeLayer
                 }
             }
             .id(LCSettingsGamepadControl.scrollID(for: rowID))
@@ -222,6 +237,48 @@ private struct LCSettingsFocusableModifier: ViewModifier {
             .onDisappear { control.unregister(id: rowID) }
             .onChange(of: registrationKey) { _ in register() }
             .onChange(of: order) { _ in register() }
+    }
+
+    /// 环的垫底层（奶油 0.08）：cardRow 走 #119 外扩几何；inset 口径
+    /// 收进元素 bounds 并跟随元素形状（圆角矩形半径同心折算）
+    @ViewBuilder private var ringFillLayer: some View {
+        switch ringStyle {
+        case .cardRow:
+            RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
+                .fill(Self.focusCream.opacity(0.08))
+                .padding(.horizontal, -Self.focusOutsetX)
+                .padding(.vertical, -Self.focusOutsetY)
+        case .insetCapsule:
+            Capsule(style: .continuous)
+                .fill(Self.focusCream.opacity(0.08))
+                .padding(Self.focusInset)
+        case .insetRoundedRect(let radius):
+            RoundedRectangle(cornerRadius: max(radius - Self.focusInset, 0), style: .continuous)
+                .fill(Self.focusCream.opacity(0.08))
+                .padding(Self.focusInset)
+        }
+    }
+
+    /// 环的描边层（奶油 1.5pt），几何与垫底层同口径
+    @ViewBuilder private var ringStrokeLayer: some View {
+        switch ringStyle {
+        case .cardRow:
+            RoundedRectangle(cornerRadius: Self.focusCornerRadius, style: .continuous)
+                .strokeBorder(Self.focusCream, lineWidth: 1.5)
+                .padding(.horizontal, -Self.focusOutsetX)
+                .padding(.vertical, -Self.focusOutsetY)
+                .allowsHitTesting(false)
+        case .insetCapsule:
+            Capsule(style: .continuous)
+                .strokeBorder(Self.focusCream, lineWidth: 1.5)
+                .padding(Self.focusInset)
+                .allowsHitTesting(false)
+        case .insetRoundedRect(let radius):
+            RoundedRectangle(cornerRadius: max(radius - Self.focusInset, 0), style: .continuous)
+                .strokeBorder(Self.focusCream, lineWidth: 1.5)
+                .padding(Self.focusInset)
+                .allowsHitTesting(false)
+        }
     }
 
     private func register() {
@@ -238,6 +295,7 @@ extension View {
         rowID: String,
         order: Double,
         registrationKey: String = "",
+        ringStyle: LCSettingsFocusRingStyle = .cardRow,
         activate: @escaping () -> Void,
         adjust: ((Int) -> Void)? = nil
     ) -> some View {
@@ -247,6 +305,7 @@ extension View {
                 rowID: rowID,
                 order: order,
                 registrationKey: registrationKey,
+                ringStyle: ringStyle,
                 activate: activate,
                 adjust: adjust
             ))

@@ -1454,7 +1454,9 @@ struct LCGameSettingsView: View {
                 Text("lc.gameSettings.resetDefaults".loc)
             }
             .buttonStyle(LCNXFlatButtonStyle())
-            .lcSettingsFocusable(control: gamepadControl, rowID: "reset", order: 6000, activate: {
+            // 独立钮本体（Capsule，#121）：焦点环走 inset 口径贴钮内侧、
+            // 跟随 Capsule 形，不用卡内行的外扩环（会悬在钮外）
+            .lcSettingsFocusable(control: gamepadControl, rowID: "reset", order: 6000, ringStyle: .insetCapsule, activate: {
                 confirmReset = true
             })
             Text("lc.gameSettings.resetDescription".loc)

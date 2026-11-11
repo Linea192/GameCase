@@ -225,7 +225,8 @@ struct LCGameStateHelpContent: View {
                     Label("lc.gameSettings.importDatapack".loc, systemImage: "folder")
                 }
                 .buttonStyle(LCStatePillStyle())
-                .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 100, activate: {
+                // 胶囊钮本体：焦点环走 inset 口径跟随 Capsule 形
+                .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 100, ringStyle: .insetCapsule, activate: {
                     onImportDatapack()
                 })
                 .padding(.top, 4)
@@ -233,12 +234,13 @@ struct LCGameStateHelpContent: View {
                 VStack(spacing: 10) {
                     Button("lc.gameSettings.viewLog".loc) { onShowLog() }
                         .buttonStyle(LCStateShellButtonStyle())
-                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.log", order: 100, activate: {
+                        // 圆角 9 独立钮本体：焦点环走 inset 口径跟随其圆角
+                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.log", order: 100, ringStyle: .insetRoundedRect(cornerRadius: 9), activate: {
                             onShowLog()
                         })
                     Button("lc.gameSettings.reimportDatapack".loc) { onImportDatapack() }
                         .buttonStyle(LCStateShellButtonStyle())
-                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 101, activate: {
+                        .lcSettingsFocusable(control: gamepadControl, rowID: "help.import", order: 101, ringStyle: .insetRoundedRect(cornerRadius: 9), activate: {
                             onImportDatapack()
                         })
                 }
