@@ -206,19 +206,24 @@ struct LCSettingsView: View {
                 // 两端白边一圈均匀的口径（真机截图像素实测，
                 // 1260×2736 @3x；复测同法：量白框与灰色轨道的
                 // 四边距离）：白框与行高不动（152px ≈ 51pt）、
-                // 轨道高不动（96px = 32pt）、上下不动（insets
-                // 2.5 + 控件 frame 内竖直内缩，可见上 10.0 /
-                // 下 9.0、均值 ≈ 9.5）。此前左右 insets = 6 时
+                // 轨道高不动（96px = 32pt）。此前左右 insets = 6 时
                 // 两端白边不匀：白框端部半圆半径 25.5、轨道端
                 // 部半径 16，两弧不同心——端部正中只隔 6、靠
                 // 上下隔 9.5，看着像被捏了一下。同心条件是轨
                 // 道左缘距白框左缘 =（51 − 32）/ 2 = 9.5：左
                 // 右 insets 改 9.5，轨道左右各内收 3.5，两端
                 // 弧线同心、白边一圈均匀 9.5，与上下同厚。
+                // 上下再扳平均：左右定 9.5 后实测（两张截图
+                // 23:54 与 07:05 同值）可见留白上 10.0 / 下
+                // 9.0——轨道在控件 frame 内稳定偏上约 0.5pt
+                // （系统分段控件内部布局，非行边距问题）。
+                // 对冲：内容整体下移 0.5pt，上下 insets 由
+                // 2.5 / 2.5 改 2.0 / 3.0（合计仍 5、行高仍
+                // 51pt），预计可见上下各 9.5、四边均匀。
                 // #124 的钉控件高、#125 初版的承载控件拉高轨
                 // 道两条路线均已撤销，本行回到原生 Picker 只
                 // 动这一处 insets；只作用于本行，不动其它行。
-                .listRowInsets(EdgeInsets(top: 2.5, leading: 9.5, bottom: 2.5, trailing: 9.5))
+                .listRowInsets(EdgeInsets(top: 2.0, leading: 9.5, bottom: 3.0, trailing: 9.5))
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)
