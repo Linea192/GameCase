@@ -951,6 +951,24 @@ struct LCGameSettingsView: View {
                 }
             }
         }
+        // 「容器与高级设置」子页的 NavigationLink（页根）：原先链
+        // 接本体埋在「高级」组行内（ScrollView 内容深处、又隔着
+        // LCSettingsColumn 的 GeometryReader/.position 层），iPad
+        // 上点击无反应、push 静默失败——与本页已迁根的五类呈现
+        // 同病（栈不缺：面板内容在列表层包有 NavigationView，
+        // iPhone 同树同栈正常，死的是链接的埋藏层级）。迁到页
+        // 根与本页其余呈现同层后，advancedPushed 仍是唯一开关：
+        // 行内 Button 与手柄 A 置真推进、系统返回钮与手柄 B 返
+        // 回桥置假退栈，onChange 同步 subPageActive 的时序不变。
+        // background 不参与布局、标签零尺寸不吃触摸，封面头出
+        // 血与本页其余页根呈现不受影响。
+        .background {
+            NavigationLink(isActive: $advancedPushed) {
+                LCAppSettingsView(model: app)
+            } label: {
+                EmptyView()
+            }
+        }
     }
 
     // MARK: 封面头（NX PaneBanner 移植）
@@ -1699,10 +1717,14 @@ struct LCGameSettingsView: View {
 
     private var advancedSection: some View {
         sectionCard(title: "lc.gameSettings.advanced".loc) {
-            // isActive 绑定承接手柄：A 激活本行置真推进子页、B 在子页
-            // 时由返回桥置假退栈（触控点按照旧走链接自身）
-            NavigationLink(isActive: $advancedPushed) {
-                LCAppSettingsView(model: app)
+            // 本行只写状态，推进子页的 NavigationLink 挂页根（见 body
+            // 末尾）：原先链接本体就埋在本行——全页唯一把导航构件
+            // 深挂 ScrollView 内容的行，iPad 上 push 静默无反应（与
+            // 封面链 / 五弹窗 / 四节呈现同病，#131/#132/#134 已逐类
+            // 实证）；改与本页其余行同构（Button 写 @State + 呈现挂
+            // 页根）后，触控与手柄 A 走同一条置真路径。
+            Button {
+                advancedPushed = true
             } label: {
                 navRow(label: "lc.gameSettings.containerAdvanced".loc) {
                     Text("GameCase")
@@ -1710,6 +1732,7 @@ struct LCGameSettingsView: View {
                         .foregroundColor(LCNXColor.cream)
                 }
             }
+            .buttonStyle(.plain)
             .lcSettingsFocusable(control: gamepadControl, rowID: "advanced.container", order: 6100, activate: {
                 advancedPushed = true
             })
