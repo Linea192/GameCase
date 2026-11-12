@@ -203,29 +203,22 @@ struct LCSettingsView: View {
                 // 行背景换 Capsule（半径恒为框高一半、两端正半圆，
                 // 填充随现有卡面色、深浅两模式同色口径）。分段控件
                 // 本体仍是系统原生渲染，不动。
-                // 可见留白四边统一 6 的口径（真机截图像素实测，
+                // 两端白边一圈均匀的口径（真机截图像素实测，
                 // 1260×2736 @3x；复测同法：量白框与灰色轨道的
-                // 四边距离）：#119/#121 两轮只改行 insets 没修好
-                // 上下——insets 上下由 6 收至 2.5 后，白框仍高
-                // 152px ≈ 51pt，变的只是控件 frame（39 → 约
-                // 46pt）：系统分段控件在 Form 自适应行高里是弹性
-                // 高度，行高被列表的提议高度撑住、控件填满内容
-                // 盒，实绘轨道恒 32pt 在 frame 内居中，insets 减
-                // 多少 frame 涨多少，可见上下留白恒为（行高 −
-                // 32）/ 2 ≈ 9.5（实测上 10.0 / 下 9.0；横向轨道
-                // 满宽绘制、无内缩，左右恒等于 insets = 6.0）。
-                // 同页对照（JIT 启用工具行 47.0pt、默认 32 位模
-                // 拟器行 46.7pt）证明没有整页 51pt 的行高下限，
-                // 是这一行独有。故本轮不再只动 insets，直接定死
-                // 控件高：frame 高 39（#119 时代实测里真实出现
-                // 过的 frame 高，轨道竖直内缩 3.5 / 侧、渲染正
-                // 常），行高 = 39 + 上下 insets 2.5 × 2 = 44，
-                // 可见上下 = 2.5 + 3.5 = 6.0、左右维持 6；另给
-                // 本行 defaultMinListRowHeight 44 作下限守卫，
-                // 只作用于本行，不动其它行。
-                .frame(height: 39)
-                .listRowInsets(EdgeInsets(top: 2.5, leading: 6, bottom: 2.5, trailing: 6))
-                .environment(\.defaultMinListRowHeight, 44)
+                // 四边距离）：白框与行高不动（152px ≈ 51pt）、
+                // 轨道高不动（96px = 32pt）、上下不动（insets
+                // 2.5 + 控件 frame 内竖直内缩，可见上 10.0 /
+                // 下 9.0、均值 ≈ 9.5）。此前左右 insets = 6 时
+                // 两端白边不匀：白框端部半圆半径 25.5、轨道端
+                // 部半径 16，两弧不同心——端部正中只隔 6、靠
+                // 上下隔 9.5，看着像被捏了一下。同心条件是轨
+                // 道左缘距白框左缘 =（51 − 32）/ 2 = 9.5：左
+                // 右 insets 改 9.5，轨道左右各内收 3.5，两端
+                // 弧线同心、白边一圈均匀 9.5，与上下同厚。
+                // #124 的钉控件高、#125 初版的承载控件拉高轨
+                // 道两条路线均已撤销，本行回到原生 Picker 只
+                // 动这一处 insets；只作用于本行，不动其它行。
+                .listRowInsets(EdgeInsets(top: 2.5, leading: 9.5, bottom: 2.5, trailing: 9.5))
                 .listRowBackground(Capsule().fill(Color(UIColor.secondarySystemGroupedBackground)))
             } header: {
                 Text("lc.settings.appearance".loc)
