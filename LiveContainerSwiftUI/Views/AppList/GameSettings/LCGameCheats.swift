@@ -244,10 +244,20 @@ struct LCGameCheatsSectionView: View {
     @State private var picking = false
     @State private var pendingPayloads: [PendingCheat] = []
     @State private var pendingProblems: [String] = []
-    @State private var overwriteNames = ""
-    @State private var confirmImportOverwrite = false
+    // 呈现状态提升到宿主设置页持有（两个 confirmationDialog 挂页根，
+    // 见 LCGameSettingsView 页根的五弹窗注释）：本组读写同一开关、
+    // covered 口径不变，弹窗按钮的裁决经 Decision 回传本组执行
+    @Binding var overwriteNames: String
+    @Binding var confirmImportOverwrite: Bool
     @State private var pendingDelete: LCGameCheats.CheatFile?
-    @State private var confirmDelete = false
+    @Binding var confirmDelete: Bool
+    /// 删除弹窗 message 的目标名：弹窗在页根读不到本组 pendingDelete，
+    /// 置 confirmDelete 的同一处同步写入
+    @Binding var deleteTargetName: String
+    /// 页根弹窗按钮的裁决回传（确认 / 取消）：本组在 onChange 里执行
+    /// 原按钮逻辑后复位 nil
+    @Binding var overwriteDecision: LCSettingsConfirmDecision?
+    @Binding var deleteDecision: LCSettingsConfirmDecision?
     @State private var resultTitle: String?
     @State private var resultMessage: String?
 
@@ -305,29 +315,33 @@ struct LCGameCheatsSectionView: View {
                 pickedCheatFiles(urls)
             }
         }
-        .confirmationDialog("lc.cheats.importOverwriteTitle".loc, isPresented: $confirmImportOverwrite, titleVisibility: .visible) {
-            Button("lc.cheats.replace".loc, role: .destructive) {
+        // 覆盖 / 删除两个 confirmationDialog 不挂这里：已迁到设置页
+        // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView 页根
+        // 注释）；页根按钮只记裁决，原按钮逻辑在下面两个 onChange
+        // 里执行
+        .onChange(of: overwriteDecision) { decision in
+            guard let decision else { return }
+            overwriteDecision = nil
+            switch decision {
+            case .confirmed:
                 writePending()
-            }
-            Button("lc.common.cancel".loc, role: .cancel) {
+            case .cancelled:
                 pendingPayloads = []
                 pendingProblems = []
             }
-        } message: {
-            Text("lc.cheats.importOverwriteMessage".loc.localizeWithFormat(overwriteNames))
         }
-        .confirmationDialog("lc.cheats.deleteConfirmTitle".loc, isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("lc.cheats.delete".loc, role: .destructive) {
+        .onChange(of: deleteDecision) { decision in
+            guard let decision else { return }
+            deleteDecision = nil
+            switch decision {
+            case .confirmed:
                 if let file = pendingDelete {
                     runDelete(file)
                 }
                 pendingDelete = nil
-            }
-            Button("lc.common.cancel".loc, role: .cancel) {
+            case .cancelled:
                 pendingDelete = nil
             }
-        } message: {
-            Text("lc.cheats.deleteConfirmMessage".loc.localizeWithFormat(pendingDelete?.buildID ?? ""))
         }
         .alert(resultTitle ?? "", isPresented: resultPresented) {
             Button("lc.common.ok".loc, role: .cancel) {}
@@ -440,6 +454,7 @@ struct LCGameCheatsSectionView: View {
                 })
                 Button {
                     pendingDelete = file
+                    deleteTargetName = file.buildID
                     confirmDelete = true
                 } label: {
                     Text("lc.cheats.delete".loc)
