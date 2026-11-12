@@ -561,41 +561,12 @@ struct LCGameSettingsView: View {
                         } else {
                             profileSections
                         }
+                        // 封面菜单 / 选图 / 文件导入 / 错误提示的呈现链
+                        // 不挂这里：原先挂在本组上，iPad 上 confirmationDialog
+                        // 走 popover 形态、锚点取不到可用源视图而静默不弹
+                        //（真机实证点「封面」无反应），整链已迁到页根与
+                        // 数据包 sheet / 重置对话框同层（见 body 末尾）
                         gameInfoSection
-                            .confirmationDialog("lc.gameSettings.cover".loc, isPresented: $coverMenuPresented, titleVisibility: .visible) {
-                                Button("lc.gameSettings.chooseFromPhotos".loc) { photoPickerPresented = true }
-                                Button("lc.gameSettings.chooseFromFiles".loc) { filePickerPresented = true }
-                                if coverHasCustom || coverHasFetched {
-                                    Button("lc.gameSettings.restoreDefault".loc, role: .destructive) { removeCustomCover() }
-                                }
-                                Button("lc.common.cancel".loc, role: .cancel) {}
-                            } message: {
-                                Text("lc.gameSettings.customCoverNote".loc)
-                            }
-                            .sheet(isPresented: $photoPickerPresented) {
-                                LCPhotoImagePicker(
-                                    onPick: { image in
-                                        photoPickerPresented = false
-                                        presentCrop(for: image)
-                                    },
-                                    onFail: {
-                                        photoPickerPresented = false
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                            coverErrorPresented = true
-                                        }
-                                    },
-                                    onCancel: { photoPickerPresented = false }
-                                )
-                                .ignoresSafeArea()
-                            }
-                            .fileImporter(isPresented: $filePickerPresented, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
-                                handleCoverFileImport(result)
-                            }
-                            .alert("lc.gameSettings.coverErrorTitle".loc, isPresented: $coverErrorPresented) {
-                                Button("lc.common.ok".loc, role: .cancel) {}
-                            } message: {
-                                Text("lc.gameSettings.coverErrorMessage".loc)
-                            }
                         // 存档导入/导出组：存档目录（Documents/save）不存在时
                         // 子视图自隐（判据与依据见 LCSaveDataTransfer.swift 文件头）
                         LCSaveDataSectionView(app: app)
@@ -739,6 +710,49 @@ struct LCGameSettingsView: View {
             Button("lc.common.cancel".loc, role: .cancel) {}
         } message: {
             Text("lc.gameSettings.resetDescription".loc)
+        }
+        // 封面呈现链（菜单 → 相册选图 sheet / 文件导入 → 错误提示）：
+        // 原先整链挂在「游戏」组（gameInfoSection）上——iPhone 的
+        // confirmationDialog 是底部动作表、无需锚点，一直正常；
+        // iPad（恒 regular 宽度）走 popover 形态，锚点须从被修饰
+        // 视图取源视图，而该视图深埋 ScrollView 内容、又同点叠了
+        // 四个呈现修饰，popover 取不到可用锚点便静默失败（真机：
+        // 点「封面」行状态翻转、无任何弹层）。迁到页根与本页其余
+        // 呈现同层（数据包 / 日志 sheet、重置对话框均在此层、
+        // iPad 实证可用），绑定与内容不变，iPhone 形态逐点一致。
+        .confirmationDialog("lc.gameSettings.cover".loc, isPresented: $coverMenuPresented, titleVisibility: .visible) {
+            Button("lc.gameSettings.chooseFromPhotos".loc) { photoPickerPresented = true }
+            Button("lc.gameSettings.chooseFromFiles".loc) { filePickerPresented = true }
+            if coverHasCustom || coverHasFetched {
+                Button("lc.gameSettings.restoreDefault".loc, role: .destructive) { removeCustomCover() }
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {}
+        } message: {
+            Text("lc.gameSettings.customCoverNote".loc)
+        }
+        .sheet(isPresented: $photoPickerPresented) {
+            LCPhotoImagePicker(
+                onPick: { image in
+                    photoPickerPresented = false
+                    presentCrop(for: image)
+                },
+                onFail: {
+                    photoPickerPresented = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        coverErrorPresented = true
+                    }
+                },
+                onCancel: { photoPickerPresented = false }
+            )
+            .ignoresSafeArea()
+        }
+        .fileImporter(isPresented: $filePickerPresented, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+            handleCoverFileImport(result)
+        }
+        .alert("lc.gameSettings.coverErrorTitle".loc, isPresented: $coverErrorPresented) {
+            Button("lc.common.ok".loc, role: .cancel) {}
+        } message: {
+            Text("lc.gameSettings.coverErrorMessage".loc)
         }
     }
 
