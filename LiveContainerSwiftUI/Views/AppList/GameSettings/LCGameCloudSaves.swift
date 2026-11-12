@@ -282,9 +282,15 @@ struct LCGameCloudSavesSectionView: View {
 
     @State private var hasContainer = false
     @State private var state: LCGameCloudSaves.State = .notConfigured
-    @State private var picking = false
-    @State private var resultTitle: String?
-    @State private var resultMessage: String?
+    // 选夹呈现状态提升到宿主设置页持有（fileImporter 挂页根，见
+    // LCGameSettingsView 页根的四节呈现注释）：本组读写同一开关、
+    // covered 口径不变，选择结果经 pickedURL 回传、原回调逻辑在
+    // 下面 onChange 里执行；结果提示同样挂页根，文案状态经
+    // Binding 共用
+    @Binding var picking: Bool
+    @Binding var pickedURL: URL?
+    @Binding var resultTitle: String?
+    @Binding var resultMessage: String?
 
     // 与 LCSaveDataSectionView / LCGameSettingsView 的 LCNXColor 同值，深浅动态变体亦同
     private static let cream = Color(UIColor { trait in
@@ -327,28 +333,21 @@ struct LCGameCloudSavesSectionView: View {
         }
         .onChange(of: cloudCovered) { gamepadControl?.setCovered("cloud", $0) }
         .onChange(of: refreshToken) { _ in reload() }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                if LCGameCloudSaves.storePickedFolder(url, forBundleIdentifier: app.bundleIdentifier) {
-                    reload()
-                } else {
-                    resultTitle = "lc.cloud.section".loc
-                    resultMessage = "lc.cloud.pickFailed".loc
-                }
+        // 选夹 fileImporter 与结果提示 .alert 不挂这里：已迁到设
+        // 置页页根呈现（深挂呈现 iPad 静默失败，见 LCGameSettingsView
+        // 页根的四节呈现注释）；页根选择器只把选中 URL 写进
+        // pickedURL，原回调逻辑（造书签存记录 / 失败提示）在下面
+        // 的 onChange 里逐字执行
+        .onChange(of: pickedURL) { url in
+            guard let url else { return }
+            pickedURL = nil
+            if LCGameCloudSaves.storePickedFolder(url, forBundleIdentifier: app.bundleIdentifier) {
+                reload()
+            } else {
+                resultTitle = "lc.cloud.section".loc
+                resultMessage = "lc.cloud.pickFailed".loc
             }
         }
-        .alert(resultTitle ?? "", isPresented: resultPresented) {
-            Button("lc.common.ok".loc, role: .cancel) {}
-        } message: {
-            Text(resultMessage ?? "")
-        }
-    }
-
-    private var resultPresented: Binding<Bool> {
-        Binding(
-            get: { resultMessage != nil },
-            set: { if !$0 { resultMessage = nil; resultTitle = nil } }
-        )
     }
 
     /// 本组弹层是否在场（选夹 / 结果提示）：在场即报 covered

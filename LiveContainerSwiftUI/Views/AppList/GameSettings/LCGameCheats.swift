@@ -241,7 +241,12 @@ struct LCGameCheatsSectionView: View {
     @State private var files: [LCGameCheats.CheatFile] = []
     @State private var hasContainer = false
     @State private var expandedBuildID: String?
-    @State private var picking = false
+    // 选文件呈现状态提升到宿主设置页持有（fileImporter 挂页根，
+    // 见 LCGameSettingsView 页根的四节呈现注释）：本组读写同一
+    // 开关、covered 口径不变，选择结果经 pickedURLs 回传、原回
+    // 调逻辑在下面 onChange 里执行
+    @Binding var picking: Bool
+    @Binding var pickedURLs: [URL]?
     @State private var pendingPayloads: [PendingCheat] = []
     @State private var pendingProblems: [String] = []
     // 呈现状态提升到宿主设置页持有（两个 confirmationDialog 挂页根，
@@ -258,8 +263,9 @@ struct LCGameCheatsSectionView: View {
     /// 原按钮逻辑后复位 nil
     @Binding var overwriteDecision: LCSettingsConfirmDecision?
     @Binding var deleteDecision: LCSettingsConfirmDecision?
-    @State private var resultTitle: String?
-    @State private var resultMessage: String?
+    // 结果提示挂页根：文案状态提升到宿主设置页经 Binding 共用
+    @Binding var resultTitle: String?
+    @Binding var resultMessage: String?
 
     /// 已校验待落位的导入内容（数据在选择器回调的安全作用域内读好）
     private struct PendingCheat {
@@ -310,10 +316,16 @@ struct LCGameCheatsSectionView: View {
         }
         .onChange(of: cheatsCovered) { gamepadControl?.setCovered("cheats", $0) }
         .onChange(of: refreshToken) { _ in reload() }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result {
-                pickedCheatFiles(urls)
-            }
+        // 导入选文件 fileImporter 不挂这里：已迁到设置页页根呈现
+        //（深挂呈现 iPad 静默失败，见 LCGameSettingsView 页根的
+        // 四节呈现注释）；页根选择器只把选中 URL 组写进
+        // pickedURLs，原回调逻辑在下面的 onChange 里执行
+        //（pickedCheatFiles 自行 startAccessing 读文件，跨一跳
+        // 回传不丢安全作用域，与存档 / Mod 的 URL 转交同理）
+        .onChange(of: pickedURLs) { urls in
+            guard let urls else { return }
+            pickedURLs = nil
+            pickedCheatFiles(urls)
         }
         // 覆盖 / 删除两个 confirmationDialog 不挂这里：已迁到设置页
         // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView 页根
@@ -343,23 +355,13 @@ struct LCGameCheatsSectionView: View {
                 pendingDelete = nil
             }
         }
-        .alert(resultTitle ?? "", isPresented: resultPresented) {
-            Button("lc.common.ok".loc, role: .cancel) {}
-        } message: {
-            Text(resultMessage ?? "")
-        }
+        // 结果提示 .alert 同样已迁页根（同上注释）：本组只写
+        // resultTitle / resultMessage 状态，呈现绑定在页根同式计算
     }
 
     /// 本组自己的弹层在场标记（报控制中枢 covered 用）
     private var cheatsCovered: Bool {
         picking || confirmImportOverwrite || confirmDelete || resultMessage != nil
-    }
-
-    private var resultPresented: Binding<Bool> {
-        Binding(
-            get: { resultMessage != nil },
-            set: { if !$0 { resultMessage = nil; resultTitle = nil } }
-        )
     }
 
     private var section: some View {

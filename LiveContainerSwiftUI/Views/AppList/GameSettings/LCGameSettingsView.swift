@@ -526,6 +526,55 @@ struct LCGameSettingsView: View {
     @State private var saveImportPresented = false
     @State private var saveImportDecision: LCSettingsConfirmDecision?
 
+    // 存档 / 云存档 / Mod / 金手指四组选档（fileImporter）、分享
+    // 面板与结果提示的呈现状态（呈现本体在 body 末尾页根，四节
+    // 呈现注释）：呈现开关、选择结果通道与文案由本页持有，四组
+    // 经 Binding 读写同一状态，与确认弹窗迁移同口径
+    @State private var savePicking = false
+    @State private var savePickedURL: URL?
+    @State private var saveShareItem: LCSettingsShareItem?
+    @State private var saveResultTitle: String?
+    @State private var saveResultMessage: String?
+    @State private var cloudPicking = false
+    @State private var cloudPickedURL: URL?
+    @State private var cloudResultTitle: String?
+    @State private var cloudResultMessage: String?
+    @State private var modsPicking = false
+    @State private var modsPickedURL: URL?
+    @State private var modsResultTitle: String?
+    @State private var modsResultMessage: String?
+    @State private var cheatsPicking = false
+    @State private var cheatsPickedURLs: [URL]?
+    @State private var cheatsResultTitle: String?
+    @State private var cheatsResultMessage: String?
+
+    /// 四组结果提示（页根 .alert）的呈现绑定：与各分组原
+    /// resultPresented 同式（message 在场即呈现、关时连 title 清）
+    private var saveResultPresented: Binding<Bool> {
+        Binding(
+            get: { saveResultMessage != nil },
+            set: { if !$0 { saveResultMessage = nil; saveResultTitle = nil } }
+        )
+    }
+    private var cloudResultPresented: Binding<Bool> {
+        Binding(
+            get: { cloudResultMessage != nil },
+            set: { if !$0 { cloudResultMessage = nil; cloudResultTitle = nil } }
+        )
+    }
+    private var modsResultPresented: Binding<Bool> {
+        Binding(
+            get: { modsResultMessage != nil },
+            set: { if !$0 { modsResultMessage = nil; modsResultTitle = nil } }
+        )
+    }
+    private var cheatsResultPresented: Binding<Bool> {
+        Binding(
+            get: { cheatsResultMessage != nil },
+            set: { if !$0 { cheatsResultMessage = nil; cheatsResultTitle = nil } }
+        )
+    }
+
     /// 页底：动态色（深色值与原硬编码逐字一致，浅色与 LCNXColor
     /// .background 的浅色变体同值）
     private static let pageBackground = Color(UIColor { trait in
@@ -572,13 +621,10 @@ struct LCGameSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     coverHeader
-                        .fullScreenCover(item: $cropItem) { item in
-                            NavigationView {
-                                LCCoverCropView(image: item.image) { cropped in
-                                    saveCroppedCover(cropped)
-                                }
-                            }
-                        }
+                        // 裁剪页 fullScreenCover 不挂这里：原先挂在
+                        // 封面头上，选图后 iPad 静默不弹（深挂呈现，
+                        // cropItem 由页根选图回调亲手置位仍不弹），
+                        // 已迁页根（见 body 末尾四节呈现注释）
                     VStack(alignment: .leading, spacing: 30) {
                         detailLead
                         if !hasProfile {
@@ -596,18 +642,18 @@ struct LCGameSettingsView: View {
                         gameInfoSection
                         // 存档导入/导出组：存档目录（Documents/save）不存在时
                         // 子视图自隐（判据与依据见 LCSaveDataTransfer.swift 文件头）
-                        LCSaveDataSectionView(app: app, confirmImport: $saveImportPresented, importDecision: $saveImportDecision)
+                        LCSaveDataSectionView(app: app, picking: $savePicking, pickedURL: $savePickedURL, confirmImport: $saveImportPresented, importDecision: $saveImportDecision, shareItem: $saveShareItem, resultTitle: $saveResultTitle, resultMessage: $saveResultMessage)
                         // 云存档组：选 iCloud Drive 文件夹 + 书签保管，
                         // 启动前经 env 维护把路径递给引擎自带 save_sync
                         //（候选 B，有容器才显示，见 LCGameCloudSaves.swift 文件头）
-                        LCGameCloudSavesSectionView(app: app, refreshToken: statusRefresh)
+                        LCGameCloudSavesSectionView(app: app, refreshToken: statusRefresh, picking: $cloudPicking, pickedURL: $cloudPickedURL, resultTitle: $cloudResultTitle, resultMessage: $cloudResultMessage)
                         // Mod 组：名单 + 导入 + 管理（启停 / 排序 / 删除），
                         // 无容器时子视图自隐（判据与维护机制见 LCGameMods.swift 文件头）
-                        LCGameModsSectionView(app: app, refreshToken: statusRefresh, pendingImportName: $modsOverwriteName, confirmImportOverwrite: $modsOverwritePresented, confirmDelete: $modsDeletePresented, deleteTargetName: $modsDeleteName, overwriteDecision: $modsOverwriteDecision, deleteDecision: $modsDeleteDecision)
+                        LCGameModsSectionView(app: app, refreshToken: statusRefresh, picking: $modsPicking, pickedURL: $modsPickedURL, pendingImportName: $modsOverwriteName, confirmImportOverwrite: $modsOverwritePresented, confirmDelete: $modsDeletePresented, deleteTargetName: $modsDeleteName, overwriteDecision: $modsOverwriteDecision, deleteDecision: $modsDeleteDecision, resultTitle: $modsResultTitle, resultMessage: $modsResultMessage)
                         // 金手指组：导入 .txt + 逐条开关（.enabled）+ 删除，
                         // 无容器时子视图自隐（引擎语义与 env 维护见
                         // LCGameCheats.swift 文件头）
-                        LCGameCheatsSectionView(app: app, refreshToken: statusRefresh, overwriteNames: $cheatsOverwriteNames, confirmImportOverwrite: $cheatsOverwritePresented, confirmDelete: $cheatsDeletePresented, deleteTargetName: $cheatsDeleteName, overwriteDecision: $cheatsOverwriteDecision, deleteDecision: $cheatsDeleteDecision)
+                        LCGameCheatsSectionView(app: app, refreshToken: statusRefresh, picking: $cheatsPicking, pickedURLs: $cheatsPickedURLs, overwriteNames: $cheatsOverwriteNames, confirmImportOverwrite: $cheatsOverwritePresented, confirmDelete: $cheatsDeletePresented, deleteTargetName: $cheatsDeleteName, overwriteDecision: $cheatsOverwriteDecision, deleteDecision: $cheatsDeleteDecision, resultTitle: $cheatsResultTitle, resultMessage: $cheatsResultMessage)
                         if hasProfile, prefs != nil, hasSavedValues {
                             resetRow
                         }
@@ -840,6 +886,70 @@ struct LCGameSettingsView: View {
             }
         } message: {
             Text("lc.save.importConfirmMessage".loc)
+        }
+        // 存档 / 云存档 / Mod / 金手指四组的选档、分享、结果提示，
+        // 以及封面裁剪页：原先各自挂在分组子视图（裁剪挂封面头）
+        // 上。真机实证（2026-11-12）：这批呈现深挂 ScrollView 内
+        // 容后在 iPad 上全部静默失败——四组行点击无反应、选图后
+        // 裁剪页不弹；而裁剪的 cropItem 是由页根选图回调亲手置位
+        // 的，触发无恙、死在呈现层，与封面链 / 五弹窗同病，且病
+        // 面不限于 popover 型呈现（fileImporter / sheet / alert /
+        // fullScreenCover 同死，旧巡检「不依赖锚点即低风险」的判
+        // 断就此作废）。整组迁到页根与本页其余呈现同层：呈现开
+        // 关与文案经 Binding 由各分组读写，选择器结果经
+        // pickedURL / pickedURLs 通道回传、原回调逻辑由分组在
+        // onChange 里逐字执行。手柄 covered 不受影响：各分组仍
+        // 按同一组呈现状态报各自 token、关弹层动作仍写同一批开
+        // 关（现经 Binding 写到本页），B 的落点与吞噬口径不变。
+        .fileImporter(isPresented: $savePicking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                savePickedURL = url
+            }
+        }
+        .fileImporter(isPresented: $cloudPicking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                cloudPickedURL = url
+            }
+        }
+        .fileImporter(isPresented: $modsPicking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                modsPickedURL = url
+            }
+        }
+        .fileImporter(isPresented: $cheatsPicking, allowedContentTypes: [.plainText], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result {
+                cheatsPickedURLs = urls
+            }
+        }
+        .sheet(item: $saveShareItem) { item in
+            ActivityViewController(activityItems: [item.url])
+        }
+        .alert(saveResultTitle ?? "", isPresented: saveResultPresented) {
+            Button("lc.common.ok".loc, role: .cancel) {}
+        } message: {
+            Text(saveResultMessage ?? "")
+        }
+        .alert(cloudResultTitle ?? "", isPresented: cloudResultPresented) {
+            Button("lc.common.ok".loc, role: .cancel) {}
+        } message: {
+            Text(cloudResultMessage ?? "")
+        }
+        .alert(modsResultTitle ?? "", isPresented: modsResultPresented) {
+            Button("lc.common.ok".loc, role: .cancel) {}
+        } message: {
+            Text(modsResultMessage ?? "")
+        }
+        .alert(cheatsResultTitle ?? "", isPresented: cheatsResultPresented) {
+            Button("lc.common.ok".loc, role: .cancel) {}
+        } message: {
+            Text(cheatsResultMessage ?? "")
+        }
+        .fullScreenCover(item: $cropItem) { item in
+            NavigationView {
+                LCCoverCropView(image: item.image) { cropped in
+                    saveCroppedCover(cropped)
+                }
+            }
         }
     }
 
