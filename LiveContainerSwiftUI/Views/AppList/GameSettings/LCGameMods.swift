@@ -550,7 +550,12 @@ struct LCGameModsSectionView: View {
 
     @State private var entries: [LCGameMods.ModEntry] = []
     @State private var hasContainer = false
-    @State private var picking = false
+    // 选夹呈现状态提升到宿主设置页持有（fileImporter 挂页根，见
+    // LCGameSettingsView 页根的四节呈现注释）：本组读写同一开关、
+    // covered 口径不变，选择结果经 pickedURL 回传、原回调逻辑在
+    // 下面 onChange 里执行
+    @Binding var picking: Bool
+    @Binding var pickedURL: URL?
     @State private var pendingImport: URL?
     // 呈现状态提升到宿主设置页持有（两个 confirmationDialog 挂页根，
     // 见 LCGameSettingsView 页根的五弹窗注释）：本组读写同一开关、
@@ -569,8 +574,9 @@ struct LCGameModsSectionView: View {
     @State private var busy = false
     @State private var importing = false
     @State private var progress: Double = 0
-    @State private var resultTitle: String?
-    @State private var resultMessage: String?
+    // 结果提示挂页根：文案状态提升到宿主设置页经 Binding 共用
+    @Binding var resultTitle: String?
+    @Binding var resultMessage: String?
 
     private final class CancelBox { var cancelled = false }
     @State private var cancelBox = CancelBox()
@@ -619,10 +625,14 @@ struct LCGameModsSectionView: View {
         }
         .onChange(of: modsCovered) { gamepadControl?.setCovered("mods", $0) }
         .onChange(of: refreshToken) { _ in reload() }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                pickedModFolder(url)
-            }
+        // 导入选夹 fileImporter 不挂这里：已迁到设置页页根呈现
+        //（深挂呈现 iPad 静默失败，见 LCGameSettingsView 页根的
+        // 四节呈现注释）；页根选择器只把选中 URL 写进 pickedURL，
+        // 原回调逻辑在下面的 onChange 里执行
+        .onChange(of: pickedURL) { url in
+            guard let url else { return }
+            pickedURL = nil
+            pickedModFolder(url)
         }
         // 覆盖 / 删除两个 confirmationDialog 不挂这里：已迁到设置页
         // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView 页根
@@ -654,23 +664,13 @@ struct LCGameModsSectionView: View {
                 pendingDelete = nil
             }
         }
-        .alert(resultTitle ?? "", isPresented: resultPresented) {
-            Button("lc.common.ok".loc, role: .cancel) {}
-        } message: {
-            Text(resultMessage ?? "")
-        }
+        // 结果提示 .alert 同样已迁页根（同上注释）：本组只写
+        // resultTitle / resultMessage 状态，呈现绑定在页根同式计算
     }
 
     /// 本组自己的弹层在场标记（报控制中枢 covered 用）
     private var modsCovered: Bool {
         picking || confirmImportOverwrite || confirmDelete || resultMessage != nil
-    }
-
-    private var resultPresented: Binding<Bool> {
-        Binding(
-            get: { resultMessage != nil },
-            set: { if !$0 { resultMessage = nil; resultTitle = nil } }
-        )
     }
 
     private var section: some View {

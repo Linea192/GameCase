@@ -218,6 +218,14 @@ enum LCSaveDataStore {
     }
 }
 
+/// 设置页页根分享面板的条目（导出存档的 zip）：分享 sheet 挂设置
+/// 页页根（见 LCGameSettingsView 页根的四节呈现注释），条目类型须
+/// 对宿主页可见，故不放在存档组子视图内私有定义。
+struct LCSettingsShareItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 /// 每游戏设置页「存档」组（NX 行语言：与 LCGameSettingsView 的分组卡 /
 /// 导航行同规格，本文件自备同值样式常量）。存档目录不存在时整组不显示。
 struct LCSaveDataSectionView: View {
@@ -228,7 +236,12 @@ struct LCSaveDataSectionView: View {
 
     @State private var sizeText: String?
     @State private var busy = false
-    @State private var picking = false
+    // 选档呈现状态提升到宿主设置页持有（fileImporter 挂页根，见
+    // LCGameSettingsView 页根的四节呈现注释）：本组读写同一开关、
+    // covered 口径不变，选择结果经 pickedURL 回传、原回调逻辑在
+    // 下面 onChange 里执行
+    @Binding var picking: Bool
+    @Binding var pickedURL: URL?
     @State private var pendingSource: URL?
     // 呈现状态提升到宿主设置页持有（导入确认 confirmationDialog 挂
     // 页根，见 LCGameSettingsView 页根的五弹窗注释）：本组读写同一
@@ -237,14 +250,11 @@ struct LCSaveDataSectionView: View {
     /// 页根弹窗按钮的裁决回传（确认 / 取消）：本组在 onChange 里执行
     /// 原按钮逻辑后复位 nil
     @Binding var importDecision: LCSettingsConfirmDecision?
-    @State private var shareItem: LCShareItem?
-    @State private var resultTitle: String?
-    @State private var resultMessage: String?
-
-    private struct LCShareItem: Identifiable {
-        let id = UUID()
-        let url: URL
-    }
+    // 分享面板与结果提示同样挂页根：条目与文案状态经 Binding 与
+    // 页根共用（covered 口径不变，见下面 saveCovered）
+    @Binding var shareItem: LCSettingsShareItem?
+    @Binding var resultTitle: String?
+    @Binding var resultMessage: String?
 
     // 与 LCGameSettingsView 的 LCNXColor 同值，深浅动态变体亦同（那组常量是其文件私有）
     private static let cream = Color(UIColor { trait in
@@ -289,11 +299,16 @@ struct LCSaveDataSectionView: View {
                     gamepadControl?.setOverlayDismissAction("save", nil)
                 }
                 .onChange(of: saveCovered) { gamepadControl?.setCovered("save", $0) }
-                .fileImporter(isPresented: $picking, allowedContentTypes: [.item, .folder], allowsMultipleSelection: false) { result in
-                    if case .success(let urls) = result, let url = urls.first {
-                        pendingSource = url
-                        confirmImport = true
-                    }
+                // 选档 fileImporter 不挂这里：已迁到设置页页根呈现
+                //（深挂呈现 iPad 静默失败，见 LCGameSettingsView 页
+                // 根的四节呈现注释）；页根选择器只把选中 URL 写进
+                // pickedURL，原回调逻辑（存待导入源 + 拉起导入确
+                // 认）在下面的 onChange 里逐字执行
+                .onChange(of: pickedURL) { url in
+                    guard let url else { return }
+                    pickedURL = nil
+                    pendingSource = url
+                    confirmImport = true
                 }
                 // 导入确认 confirmationDialog 不挂这里：已迁到设置页
                 // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView
@@ -312,22 +327,11 @@ struct LCSaveDataSectionView: View {
                         pendingSource = nil
                     }
                 }
-                .sheet(item: $shareItem) { item in
-                    ActivityViewController(activityItems: [item.url])
-                }
-                .alert(resultTitle ?? "", isPresented: resultPresented) {
-                    Button("lc.common.ok".loc, role: .cancel) {}
-                } message: {
-                    Text(resultMessage ?? "")
-                }
+                // 分享面板与结果提示 .alert 同样已迁页根（同上注
+                // 释）：本组只写 shareItem / resultTitle /
+                // resultMessage 状态，呈现由页根的 .sheet / .alert
+                // 承接（呈现绑定在页根同式计算）
         }
-    }
-
-    private var resultPresented: Binding<Bool> {
-        Binding(
-            get: { resultMessage != nil },
-            set: { if !$0 { resultMessage = nil; resultTitle = nil } }
-        )
     }
 
     private var section: some View {
@@ -412,7 +416,7 @@ struct LCSaveDataSectionView: View {
         Task {
             do {
                 let url = try await LCSaveDataStore.exportSaveZip(for: app)
-                shareItem = LCShareItem(url: url)
+                shareItem = LCSettingsShareItem(url: url)
             } catch {
                 resultTitle = "lc.save.export".loc
                 resultMessage = "lc.save.failed %@".localizeWithFormat(error.localizedDescription)
