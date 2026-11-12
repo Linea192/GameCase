@@ -142,3 +142,24 @@ GameCase 站在以下开源工作之上，特此致谢：
 - 上游底座：[LiveContainer/LiveContainer](https://github.com/LiveContainer/LiveContainer)
 - 上游原 README（归档）：[docs/livecontainer-readme.md](docs/livecontainer-readme.md)
 - 许可证：[LICENSE](LICENSE)
+
+## English Summary
+
+GameCase is a sideloaded game container for iOS, purpose-built for ported games. Based on LiveContainer, it keeps only what game ports need: import a game's IPA and its romfs datapack (romfs.img) separately, and the library handles covers, per-game settings (mirrored from each game's own launcher profile), cloud saves, mods and cheats. Games run full-screen inside the container, one at a time; a quick bar at the top edge takes you back to the library. No jailbreak required.
+
+**Getting started**
+
+1. Sideload GameCase and import your certificate in Settings.
+2. Import the game IPA and its datapack.
+3. Tap a cover and play. All-in-one IPAs (game data baked in) can turn on "No datapack needed" on the datapack page instead.
+
+**Good to know**
+
+- GameCase must be signed with a **development** certificate — distribution or enterprise certificates cannot launch games. A free Apple ID via SideStore/AltStore signs with a development certificate and works.
+- JIT-free mode requires a development certificate from the **same team** as the one that signed GameCase itself.
+- Mods: unzip the pack, then import the `<title ID>` folder (it contains a `romfs` folder) from that game's Settings page, in the Mods group ("导入 Mod…"); keep it enabled and launch the game.
+- The interface follows your system language: Simplified Chinese, English, Português and 한국어.
+
+**SideStore edition**
+
+`GameCase+SideStore.ipa` bundles a full SideStore, so the whole app takes a single free signing slot: refresh or update GameCase and sign other apps entirely on-device, no computer needed. If sign-in fails with error -80045, the Chinese section above lists the Anisette settings that fix it.
