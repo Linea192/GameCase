@@ -74,6 +74,10 @@ GameCase 界面跟随系统语言：简体中文、English、Português、한국
 
 ## 三步开玩
 
+[![视频讲解：从下载到开玩](docs/media/video-poster.jpg)](https://github.com/Tiaoge-tou/GameCase/releases/download/media/gamecase-guide.mp4)
+
+▶ 视频讲解（约 4 分钟）：从下载到开玩走一遍
+
 1. 侧载安装 GameCase，并在容器设置里导入证书；
 2. 导入游戏 IPA 与对应数据包（romfs.img）；
 3. 点封面，开玩。
