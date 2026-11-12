@@ -40,8 +40,20 @@ private struct LCDatapackBodyHeightKey: PreferenceKey {
 /// 紧凑宽度下 form 与 page 无区别（UIKit 自适应呈现的一贯语义：水
 /// 平紧凑环境里 page/form sheet 都按全屏/全高呈现），高度改由
 /// detents 决定，fitted(vertical:) 没有机会收高。故 iOS 18+ 按窗口
-/// 宽度分流：regular 维持 .form.fitted 逐字不变，紧凑改走与 16/17
-/// 同一套实测 detent。
+/// 宽度分流：regular 走 .form.fitted，紧凑改走与 16/17 同一套实测
+/// detent。
+///
+/// 2026-11-12 iPad 实机证明 regular 的 .form.fitted 同样定错高：
+/// fitted 按内容「理想高度」定卡高，而本页内容根是老式
+/// NavigationView，它上报的理想高度是塌的——选游戏（列表已用
+/// .frame 写死 368）与选文件（正文实测约 490）两层量出的卡高都只
+/// 约 150（≈ 导航栏 + 一条最小内容带），列表的写死 frame 根本没被
+/// 采纳，测量在 NavigationView 这层就短路。卡太矮后过高内容向上
+/// 溢进透明导航栏之下（表头与第一行被导航栏玻璃压住）、向下被卡
+/// 片圆角裁掉。修法：regular 分支不再让 fitted 猜高——把 detent 路
+/// 现成的总高（与卡片总高同口径）以 .frame(height:) 钉在内容根
+/// （NavigationView 之外），fitted 读到的理想高即该值；宽度仍由
+/// .form 定居中卡宽。紧凑 / 16 / 17 分支逐字不变。
 private struct LCDatapackSheetSizingModifier: ViewModifier {
     let detentHeight: CGFloat
 
@@ -70,7 +82,12 @@ private struct LCDatapackSheetSizingModifier: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             if Self.windowHorizontalSizeClass == .regular {
-                content.presentationSizing(.form.fitted(horizontal: false, vertical: true))
+                // 内容根（NavigationView）上报的理想高度是塌的，不能
+                // 让 fitted 直接量它：先把总高钉在根外，fitted 量到的
+                // 就是这个值（见类型头注释的 2026-11-12 定案）
+                content
+                    .frame(height: detentHeight)
+                    .presentationSizing(.form.fitted(horizontal: false, vertical: true))
             } else {
                 content.presentationDetents([.height(detentHeight)])
             }
@@ -82,9 +99,10 @@ private struct LCDatapackSheetSizingModifier: ViewModifier {
     }
 }
 
-/// 选游戏列表定高（iOS 16+）：iOS 18 regular 档 fitted 读 frame 定列表
-/// 理想高，detent 档（16/17 全宽 + 18 紧凑宽度）与 sheetDetentHeight
-/// 的列表区保持一致；iOS 15 不约束、列表仍占满全高 sheet（现状）。
+/// 选游戏列表定高（iOS 16+）：列表在卡内的高度恒为此值——detent 档
+/// （16/17 全宽 + 18 紧凑宽度）与 iOS 18 regular 档钉在内容根的总高
+/// （sheetDetentHeight）都按它拼列表区；iOS 15 不约束、列表仍占满
+/// 全高 sheet（现状）。
 /// 封顶后列表内部滚动（见 pickerListHeight 的预算说明）。
 private struct LCDatapackPickerHeightModifier: ViewModifier {
     let height: CGFloat
