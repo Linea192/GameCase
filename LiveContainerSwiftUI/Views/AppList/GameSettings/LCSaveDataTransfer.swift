@@ -230,7 +230,13 @@ struct LCSaveDataSectionView: View {
     @State private var busy = false
     @State private var picking = false
     @State private var pendingSource: URL?
-    @State private var confirmImport = false
+    // 呈现状态提升到宿主设置页持有（导入确认 confirmationDialog 挂
+    // 页根，见 LCGameSettingsView 页根的五弹窗注释）：本组读写同一
+    // 开关、covered 口径不变，弹窗按钮的裁决经 Decision 回传执行
+    @Binding var confirmImport: Bool
+    /// 页根弹窗按钮的裁决回传（确认 / 取消）：本组在 onChange 里执行
+    /// 原按钮逻辑后复位 nil
+    @Binding var importDecision: LCSettingsConfirmDecision?
     @State private var shareItem: LCShareItem?
     @State private var resultTitle: String?
     @State private var resultMessage: String?
@@ -289,18 +295,22 @@ struct LCSaveDataSectionView: View {
                         confirmImport = true
                     }
                 }
-                .confirmationDialog("lc.save.importConfirmTitle".loc, isPresented: $confirmImport, titleVisibility: .visible) {
-                    Button("lc.save.import".loc, role: .destructive) {
+                // 导入确认 confirmationDialog 不挂这里：已迁到设置页
+                // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView
+                // 页根注释）；页根按钮只记裁决，原按钮逻辑在下面的
+                // onChange 里执行
+                .onChange(of: importDecision) { decision in
+                    guard let decision else { return }
+                    importDecision = nil
+                    switch decision {
+                    case .confirmed:
                         if let source = pendingSource {
                             runImport(source: source)
                         }
                         pendingSource = nil
-                    }
-                    Button("lc.common.cancel".loc, role: .cancel) {
+                    case .cancelled:
                         pendingSource = nil
                     }
-                } message: {
-                    Text("lc.save.importConfirmMessage".loc)
                 }
                 .sheet(item: $shareItem) { item in
                     ActivityViewController(activityItems: [item.url])

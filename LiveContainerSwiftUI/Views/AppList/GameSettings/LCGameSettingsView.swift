@@ -451,6 +451,15 @@ private struct LCChoiceRow: View {
     }
 }
 
+/// 分组确认弹窗的裁决回传通道：金手指 / Mod / 存档三组的确认弹窗
+/// 挂在本页页根（iPad popover 锚点问题，见 body 末尾五弹窗注释），
+/// 页根按钮只把裁决写进这条 Binding，对应分组在 onChange 里执行原
+/// 按钮逻辑后复位为 nil
+enum LCSettingsConfirmDecision {
+    case confirmed
+    case cancelled
+}
+
 struct LCGameSettingsView: View {
     @ObservedObject var app: LCAppModel
     var onOpenDataFolder: () -> Void
@@ -498,6 +507,24 @@ struct LCGameSettingsView: View {
     @State private var filePickerPresented = false
     @State private var cropItem: LCCoverCropItem?
     @State private var coverErrorPresented = false
+
+    // 金手指 / Mod / 存档三组确认弹窗的呈现状态（弹窗本体在 body
+    // 末尾页根，五弹窗注释）：呈现开关、message 文案与裁决由本页
+    // 持有，三组经 Binding 读写同一状态，与封面链同口径
+    @State private var cheatsOverwritePresented = false
+    @State private var cheatsOverwriteNames = ""
+    @State private var cheatsOverwriteDecision: LCSettingsConfirmDecision?
+    @State private var cheatsDeletePresented = false
+    @State private var cheatsDeleteName = ""
+    @State private var cheatsDeleteDecision: LCSettingsConfirmDecision?
+    @State private var modsOverwritePresented = false
+    @State private var modsOverwriteName = ""
+    @State private var modsOverwriteDecision: LCSettingsConfirmDecision?
+    @State private var modsDeletePresented = false
+    @State private var modsDeleteName = ""
+    @State private var modsDeleteDecision: LCSettingsConfirmDecision?
+    @State private var saveImportPresented = false
+    @State private var saveImportDecision: LCSettingsConfirmDecision?
 
     /// 页底：动态色（深色值与原硬编码逐字一致，浅色与 LCNXColor
     /// .background 的浅色变体同值）
@@ -569,18 +596,18 @@ struct LCGameSettingsView: View {
                         gameInfoSection
                         // 存档导入/导出组：存档目录（Documents/save）不存在时
                         // 子视图自隐（判据与依据见 LCSaveDataTransfer.swift 文件头）
-                        LCSaveDataSectionView(app: app)
+                        LCSaveDataSectionView(app: app, confirmImport: $saveImportPresented, importDecision: $saveImportDecision)
                         // 云存档组：选 iCloud Drive 文件夹 + 书签保管，
                         // 启动前经 env 维护把路径递给引擎自带 save_sync
                         //（候选 B，有容器才显示，见 LCGameCloudSaves.swift 文件头）
                         LCGameCloudSavesSectionView(app: app, refreshToken: statusRefresh)
                         // Mod 组：名单 + 导入 + 管理（启停 / 排序 / 删除），
                         // 无容器时子视图自隐（判据与维护机制见 LCGameMods.swift 文件头）
-                        LCGameModsSectionView(app: app, refreshToken: statusRefresh)
+                        LCGameModsSectionView(app: app, refreshToken: statusRefresh, pendingImportName: $modsOverwriteName, confirmImportOverwrite: $modsOverwritePresented, confirmDelete: $modsDeletePresented, deleteTargetName: $modsDeleteName, overwriteDecision: $modsOverwriteDecision, deleteDecision: $modsDeleteDecision)
                         // 金手指组：导入 .txt + 逐条开关（.enabled）+ 删除，
                         // 无容器时子视图自隐（引擎语义与 env 维护见
                         // LCGameCheats.swift 文件头）
-                        LCGameCheatsSectionView(app: app, refreshToken: statusRefresh)
+                        LCGameCheatsSectionView(app: app, refreshToken: statusRefresh, overwriteNames: $cheatsOverwriteNames, confirmImportOverwrite: $cheatsOverwritePresented, confirmDelete: $cheatsDeletePresented, deleteTargetName: $cheatsDeleteName, overwriteDecision: $cheatsOverwriteDecision, deleteDecision: $cheatsDeleteDecision)
                         if hasProfile, prefs != nil, hasSavedValues {
                             resetRow
                         }
@@ -753,6 +780,66 @@ struct LCGameSettingsView: View {
             Button("lc.common.ok".loc, role: .cancel) {}
         } message: {
             Text("lc.gameSettings.coverErrorMessage".loc)
+        }
+        // 金手指 / Mod / 存档三组的确认弹窗（覆盖导入 ×2、删除 ×2、
+        // 导入存档 ×1）：原先各自挂在分组子视图上，与封面链同病——
+        // 该视图深埋 ScrollView 内容，iPad 上 confirmationDialog 走
+        // popover 形态、锚点取不到可用源视图而静默不弹。整组迁到页
+        // 根与本页其余呈现同层；呈现开关与 message 文案经 Binding
+        // 由各分组读写，按钮只写裁决（LCSettingsConfirmDecision），
+        // 原按钮逻辑由分组在 onChange 里执行，文案与 iPhone 形态逐
+        // 点一致。手柄 covered 不受影响：各分组仍按同一组呈现状态
+        // 报各自 token、关弹层动作仍写同一开关（现经 Binding 写到
+        // 本页），B 的落点与吞噬口径不变。
+        .confirmationDialog("lc.cheats.importOverwriteTitle".loc, isPresented: $cheatsOverwritePresented, titleVisibility: .visible) {
+            Button("lc.cheats.replace".loc, role: .destructive) {
+                cheatsOverwriteDecision = .confirmed
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                cheatsOverwriteDecision = .cancelled
+            }
+        } message: {
+            Text("lc.cheats.importOverwriteMessage".loc.localizeWithFormat(cheatsOverwriteNames))
+        }
+        .confirmationDialog("lc.cheats.deleteConfirmTitle".loc, isPresented: $cheatsDeletePresented, titleVisibility: .visible) {
+            Button("lc.cheats.delete".loc, role: .destructive) {
+                cheatsDeleteDecision = .confirmed
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                cheatsDeleteDecision = .cancelled
+            }
+        } message: {
+            Text("lc.cheats.deleteConfirmMessage".loc.localizeWithFormat(cheatsDeleteName))
+        }
+        .confirmationDialog("lc.mods.importOverwriteTitle".loc, isPresented: $modsOverwritePresented, titleVisibility: .visible) {
+            Button("lc.mods.replace".loc, role: .destructive) {
+                modsOverwriteDecision = .confirmed
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                modsOverwriteDecision = .cancelled
+            }
+        } message: {
+            Text("lc.mods.importOverwriteMessage".loc.localizeWithFormat(modsOverwriteName))
+        }
+        .confirmationDialog("lc.mods.deleteConfirmTitle".loc, isPresented: $modsDeletePresented, titleVisibility: .visible) {
+            Button("lc.mods.delete".loc, role: .destructive) {
+                modsDeleteDecision = .confirmed
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                modsDeleteDecision = .cancelled
+            }
+        } message: {
+            Text("lc.mods.deleteConfirmMessage".loc.localizeWithFormat(modsDeleteName))
+        }
+        .confirmationDialog("lc.save.importConfirmTitle".loc, isPresented: $saveImportPresented, titleVisibility: .visible) {
+            Button("lc.save.import".loc, role: .destructive) {
+                saveImportDecision = .confirmed
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                saveImportDecision = .cancelled
+            }
+        } message: {
+            Text("lc.save.importConfirmMessage".loc)
         }
     }
 

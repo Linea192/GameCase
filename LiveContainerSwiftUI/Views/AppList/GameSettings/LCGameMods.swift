@@ -552,10 +552,20 @@ struct LCGameModsSectionView: View {
     @State private var hasContainer = false
     @State private var picking = false
     @State private var pendingImport: URL?
-    @State private var pendingImportName = ""
-    @State private var confirmImportOverwrite = false
+    // 呈现状态提升到宿主设置页持有（两个 confirmationDialog 挂页根，
+    // 见 LCGameSettingsView 页根的五弹窗注释）：本组读写同一开关、
+    // covered 口径不变，弹窗按钮的裁决经 Decision 回传本组执行
+    @Binding var pendingImportName: String
+    @Binding var confirmImportOverwrite: Bool
     @State private var pendingDelete: LCGameMods.ModEntry?
-    @State private var confirmDelete = false
+    @Binding var confirmDelete: Bool
+    /// 删除弹窗 message 的目标名：弹窗在页根读不到本组 pendingDelete，
+    /// 置 confirmDelete 的同一处同步写入
+    @Binding var deleteTargetName: String
+    /// 页根弹窗按钮的裁决回传（确认 / 取消）：本组在 onChange 里执行
+    /// 原按钮逻辑后复位 nil
+    @Binding var overwriteDecision: LCSettingsConfirmDecision?
+    @Binding var deleteDecision: LCSettingsConfirmDecision?
     @State private var busy = false
     @State private var importing = false
     @State private var progress: Double = 0
@@ -614,31 +624,35 @@ struct LCGameModsSectionView: View {
                 pickedModFolder(url)
             }
         }
-        .confirmationDialog("lc.mods.importOverwriteTitle".loc, isPresented: $confirmImportOverwrite, titleVisibility: .visible) {
-            Button("lc.mods.replace".loc, role: .destructive) {
+        // 覆盖 / 删除两个 confirmationDialog 不挂这里：已迁到设置页
+        // 页根呈现（iPad popover 锚点问题，见 LCGameSettingsView 页根
+        // 注释）；页根按钮只记裁决，原按钮逻辑在下面两个 onChange
+        // 里执行
+        .onChange(of: overwriteDecision) { decision in
+            guard let decision else { return }
+            overwriteDecision = nil
+            switch decision {
+            case .confirmed:
                 if let source = pendingImport {
                     runImport(source: source)
                 }
                 pendingImport = nil
-            }
-            Button("lc.common.cancel".loc, role: .cancel) {
+            case .cancelled:
                 pendingImport = nil
             }
-        } message: {
-            Text("lc.mods.importOverwriteMessage".loc.localizeWithFormat(pendingImportName))
         }
-        .confirmationDialog("lc.mods.deleteConfirmTitle".loc, isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("lc.mods.delete".loc, role: .destructive) {
+        .onChange(of: deleteDecision) { decision in
+            guard let decision else { return }
+            deleteDecision = nil
+            switch decision {
+            case .confirmed:
                 if let entry = pendingDelete {
                     runDelete(entry)
                 }
                 pendingDelete = nil
-            }
-            Button("lc.common.cancel".loc, role: .cancel) {
+            case .cancelled:
                 pendingDelete = nil
             }
-        } message: {
-            Text("lc.mods.deleteConfirmMessage".loc.localizeWithFormat(pendingDelete?.name ?? ""))
         }
         .alert(resultTitle ?? "", isPresented: resultPresented) {
             Button("lc.common.ok".loc, role: .cancel) {}
@@ -779,6 +793,7 @@ struct LCGameModsSectionView: View {
                 .buttonStyle(.plain)
                 Button {
                     pendingDelete = entry
+                    deleteTargetName = entry.name
                     confirmDelete = true
                 } label: {
                     Text("lc.mods.delete".loc)
