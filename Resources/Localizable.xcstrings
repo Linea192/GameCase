@@ -41099,7 +41099,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to LiveContainer settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\""
+            "value": "JITLess mode is required since iOS 26. Please set it up in settings. \nPlease go to GameCase settings -> tap \"Import Certificate from SideStore\" / \"Import Certificate\""
           }
         },
         "zh-Hans": {
@@ -41128,7 +41128,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "JIT was not enabled. If you want to use LiveContainer without JIT, setup JITLess mode in settings."
+            "value": "JIT was not enabled. If you want to use GameCase without JIT, setup JITLess mode in settings."
           }
         },
         "zh-Hans": {

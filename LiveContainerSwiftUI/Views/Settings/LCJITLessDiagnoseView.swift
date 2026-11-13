@@ -105,7 +105,7 @@ struct LCEntitlementView : View {
         if !isLiveProcess {
             executablePath = Bundle.main.executablePath
         } else {
-            executablePath = Bundle.main.builtInPlugInsURL?.appendingPathComponent("LiveProcess.appex/LiveProcess").path
+            executablePath = Bundle.main.builtInPlugInsURL?.appendingPathComponent("GameCaseProcess.appex/GameCaseProcess").path
             if let executablePath, !FileManager.default.fileExists(atPath: executablePath) {
                 entitlementContent = "lc.jitlessDiag.liveProcessNotInstalled".loc
                 return

@@ -10,7 +10,7 @@
 #import "LCAppInfo.h"
 #import "../../MultitaskSupport/DecoratedAppSceneViewController.h"
 #import "../../ZSign/zsigner.h"
-#import "LiveContainerSwiftUI-Swift.h"
+#import "GameCaseSwiftUI-Swift.h"
 
 // make SFSafariView happy and open data: URLs
 @implementation NSURL(hack)
@@ -41,7 +41,7 @@
 #pragma mark Multitasking
 + (NSString *)liveProcessBundleIdentifier {
     // first check if we have LiveProcess extension in our own bundle
-    NSBundle *liveProcessBundle = [NSBundle bundleWithPath:[NSBundle.mainBundle.builtInPlugInsPath stringByAppendingPathComponent:@"LiveProcess.appex"]];
+    NSBundle *liveProcessBundle = [NSBundle bundleWithPath:[NSBundle.mainBundle.builtInPlugInsPath stringByAppendingPathComponent:@"GameCaseProcess.appex"]];
     if(liveProcessBundle) {
         return liveProcessBundle.bundleIdentifier;
     }
@@ -57,7 +57,7 @@
 
 + (void)launchMultitaskGuestApp:(NSString *)displayName completionHandler:(void (^)(NSNumber *pid, NSError *error))completionHandler {
     if(!self.liveProcessBundleIdentifier) {
-        NSError *error = [NSError errorWithDomain:displayName code:2 userInfo:@{NSLocalizedDescriptionKey: @"LiveProcess extension not found. Please reinstall GameCase and select Keep Extensions"}];
+        NSError *error = [NSError errorWithDomain:displayName code:2 userInfo:@{NSLocalizedDescriptionKey: @"GameCaseProcess extension not found. Please reinstall GameCase and select Keep Extensions"}];
         if (completionHandler) completionHandler(nil, error);
         return;
     }

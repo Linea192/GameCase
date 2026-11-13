@@ -1644,7 +1644,7 @@ enum LCGameLibraryInfo {
     }
 
     /// 宿主内置封面：LiveContainerSwiftUI/GameCovers/cover-<标题ID>.jpg，
-    /// 该目录属 LiveContainerSwiftUI 同步根组，资源打进 LiveContainerSwiftUI.framework 的 bundle。
+    /// 该目录属 LiveContainerSwiftUI 同步根组，资源打进 GameCaseSwiftUI.framework 的 bundle。
     static func bundledCoverImage(for appInfo: LCAppInfo) -> UIImage? {
         guard let titleId = titleId(from: appInfo) else {
             return nil

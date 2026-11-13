@@ -1,6 +1,6 @@
 #import "DecoratedAppSceneViewController.h"
 #import "ResizeHandleView.h"
-#import "LiveContainerSwiftUI-Swift.h"
+#import "GameCaseSwiftUI-Swift.h"
 #import "AppSceneViewController.h"
 #import "UIKitPrivate+MultitaskSupport.h"
 #import "PiPManager.h"

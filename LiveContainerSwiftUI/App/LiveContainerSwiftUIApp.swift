@@ -7,7 +7,7 @@
 import SwiftUI
 
 @main
-struct LiveContainerSwiftUIApp : SwiftUI.App {
+struct GameCaseSwiftUIApp : SwiftUI.App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     /// 外观三档（标准 UserDefaults 键 gc.appearance）：0=深色（缺省）、
