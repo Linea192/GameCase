@@ -1,3 +1,5 @@
+**中文** | [English](README.en.md)
+
 # GameCase
 
 > 导入 IPA 与数据包，打开就玩
