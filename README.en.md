@@ -62,15 +62,15 @@ GameCase's interface follows your system language: Simplified Chinese, English, 
 
 ## Screenshots
 
-![Landscape game library](docs/media/library-landscape.jpg)
+![Landscape game library](docs/media/library-landscape-v2.jpg)
 
 The landscape library: a carousel of cover cards, with the selected game in the middle.
 
-![Portrait library home](docs/media/library-portrait.jpg)
+![Portrait library home](docs/media/library-portrait-v2.jpg)
 
 The portrait library home: a large cover, the "Your Games" grid, "Recently Played" and the Start button at the bottom.
 
-![Game settings page](docs/media/game-settings.jpg)
+![Game settings page](docs/media/game-settings-v2.jpg)
 
 The game settings page (Silksong): grouped sections, including frame rate, host mode, upscaling and game language.
 

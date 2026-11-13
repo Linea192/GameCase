@@ -62,15 +62,15 @@ GameCase 界面跟随系统语言：简体中文、English、Português、한국
 
 ## 截图
 
-![横屏游戏库](docs/media/library-landscape.jpg)
+![横屏游戏库](docs/media/library-landscape-v2.jpg)
 
 横屏游戏库：封面牌组，中间为当前选中的游戏。
 
-![竖屏游戏库主页](docs/media/library-portrait.jpg)
+![竖屏游戏库主页](docs/media/library-portrait-v2.jpg)
 
 竖屏游戏库主页：大封面、「你的游戏」网格、「最近游玩」与底部的开始按钮。
 
-![游戏设置页](docs/media/game-settings.jpg)
+![游戏设置页](docs/media/game-settings-v2.jpg)
 
 游戏设置页（丝之歌）：显示分组，含帧率、主机模式、超分与游戏语言。
 
