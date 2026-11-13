@@ -172,10 +172,15 @@ static void SSInstallVersionWindow(UIWindowScene *windowScene)
         ]];
     } else {
         // new devices
+        // On phones the embedded SideStore's floating tab bar capsule starts
+        // ~50pt above the safe-area bottom, so ending the label inside the
+        // safe area (+22) printed its first line across the capsule's lower
+        // half. End the label above the capsule instead: the 50pt capsule
+        // offset plus 6pt of clearance.
         [NSLayoutConstraint activateConstraints:@[
             [versionLabel.centerXAnchor constraintEqualToAnchor:rootController.view.centerXAnchor],
             [versionLabel.bottomAnchor constraintEqualToAnchor: rootController.view.safeAreaLayoutGuide.bottomAnchor
-                                                      constant: isPhone ? 22 : 0]
+                                                      constant: isPhone ? -56 : 0]
         ]];
     }
     PassthroughWindow *window = [[PassthroughWindow alloc] initWithWindowScene:windowScene];
