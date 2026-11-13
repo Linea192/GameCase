@@ -7,7 +7,7 @@
 //
 //  定案：点开始 → LCAppModel.runApp 派发 → LCSharedUtils
 //  .launchToGuestApp 让系统自拉起本 App 并 SIGKILL 当前进程，新进程
-//  LiveContainerMain → invokeAppMain 才安装客体侧盖层（挂客体场景、场
+//  GameCaseMain → invokeAppMain 才安装客体侧盖层（挂客体场景、场
 //  景激活时上盖）。SIGKILL 到客体场景激活之间，两个进程都没有可控窗
 //  口，系统只能拿「宿主最后一帧」与「客体场景第一帧」做切换 morph：
 //  入场快照未就绪时是纯黑帧 + 转圈，先就绪时是圆角卡片（内容即客体盖
@@ -19,7 +19,7 @@
 //  一帧、客体盖层第一帧）同为满屏封面，一闪即被掩盖。静态态取客体盖
 //  层的入场终态：封面 scale 1.14、罩/信息组满 alpha、无淡入。宿主经
 //  UserDefaults 键 GCLaunchPreCoverPresented 告知新进程（与 selected
-//  同一跨进程通道），新进程在 LiveContainerMain 跳 invokeAppMain 前
+//  同一跨进程通道），新进程在 GameCaseMain 跳 invokeAppMain 前
 //  捕获并消费该标记（LCLaunchCoverCapturePreCoverFlag），客体盖层据
 //  此跳过罩/信息组入场淡入，防止交接帧亮度下沉；封面缓推与光带、几
 //  何/时机/撤盖公式均不变。
@@ -54,7 +54,7 @@ final class LCLaunchPreCover {
     /// 与 LCBootstrap 的 LCLaunchCoverCapturePreCoverFlag 同一键，两侧勿改名
     static let presentedDefaultsKey = "GCLaunchPreCoverPresented"
     /// 手柄跳过请求键：预盖层期间任意数字键新边沿写此键，客体进程在
-    /// LiveContainerMain 与预盖层标记同址捕获并消费，客体盖层上盖后立
+    /// GameCaseMain 与预盖层标记同址捕获并消费，客体盖层上盖后立
     /// 即按点按同路兑现撤盖。与 LCBootstrap 的
     /// LCLaunchCoverGamepadSkipDefaultsKey 两侧同字面，勿改名
     static let gamepadSkipDefaultsKey = "GCLaunchCoverGamepadSkip"

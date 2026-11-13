@@ -8,31 +8,31 @@ mv "$archive_path.xcarchive/Products/Applications" Payload
 
 # temporarily move sidestore support framrwork to tmp before zip
 mkdir tmp
-mv Payload/LiveContainer.app/Frameworks/SideStoreSupport.framework ./tmp
+mv Payload/GameCase.app/Frameworks/SideStoreSupport.framework ./tmp
 
 zip -r "GameCase.ipa" "Payload" -x "._*" -x ".DS_Store" -x "__MACOSX"
 
-mv ./tmp/SideStoreSupport.framework Payload/LiveContainer.app/Frameworks
+mv ./tmp/SideStoreSupport.framework Payload/GameCase.app/Frameworks
 
 # put sidestore related keys into Info.plist and settings bundle
-/usr/libexec/PlistBuddy -c 'Add :ALTAppGroups array' ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c 'Add :ALTAppGroups: string group.com.SideStore.SideStore' ./Payload/LiveContainer.app/Info.plist
+/usr/libexec/PlistBuddy -c 'Add :ALTAppGroups array' ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c 'Add :ALTAppGroups: string group.com.SideStore.SideStore' ./Payload/GameCase.app/Info.plist
 
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1 dict" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLName string com.tiaoge.gamecase.sidestoreurlscheme" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes array" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes:0 string sidestore" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2 dict" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLName string com.tiaoge.gamecase.sidestorebackupurlscheme" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLSchemes array" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLSchemes:0 string sidestore-com.tiaoge.gamecase" ./Payload/LiveContainer.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1 dict" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLName string com.tiaoge.gamecase.sidestoreurlscheme" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes array" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:1:CFBundleURLSchemes:0 string sidestore" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2 dict" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLName string com.tiaoge.gamecase.sidestorebackupurlscheme" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLSchemes array" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:2:CFBundleURLSchemes:0 string sidestore-com.tiaoge.gamecase" ./Payload/GameCase.app/Info.plist
 
-/usr/libexec/PlistBuddy -c "Add :INIntentsSupported array" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :INIntentsSupported:0 string RefreshAllIntent" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :INIntentsSupported:1 string ViewAppIntent" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes array" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes:0 string RefreshAllIntent" ./Payload/LiveContainer.app/Info.plist
-/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes:1 string ViewAppIntent" ./Payload/LiveContainer.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :INIntentsSupported array" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :INIntentsSupported:0 string RefreshAllIntent" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :INIntentsSupported:1 string ViewAppIntent" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes array" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes:0 string RefreshAllIntent" ./Payload/GameCase.app/Info.plist
+/usr/libexec/PlistBuddy -c "Add :NSUserActivityTypes:1 string ViewAppIntent" ./Payload/GameCase.app/Info.plist
 
 # Add the "Open SideStore" toggle to the settings bundle as ONE complete dict:
 # create the entry first at the append index (2, right after the two built-in
@@ -41,7 +41,7 @@ mv ./tmp/SideStoreSupport.framework Payload/LiveContainer.app/Frameworks
 # entries (Type alone in one dict, Title/Key/DefaultValue in a Type-less one),
 # and iOS Settings never renders a specifier without a Type — the toggle
 # simply never appears (this is how the bug shipped in v1.0).
-ROOT_PLIST=./Payload/LiveContainer.app/Settings.bundle/Root.plist
+ROOT_PLIST=./Payload/GameCase.app/Settings.bundle/Root.plist
 /usr/libexec/PlistBuddy -c "Add :PreferenceSpecifiers:2 dict" "$ROOT_PLIST" || exit 1
 /usr/libexec/PlistBuddy -c "Add :PreferenceSpecifiers:2:Type string PSToggleSwitchSpecifier" "$ROOT_PLIST" || exit 1
 /usr/libexec/PlistBuddy -c "Add :PreferenceSpecifiers:2:Title string Open SideStore" "$ROOT_PLIST" || exit 1
@@ -71,38 +71,38 @@ unzip SideStore.ipa
 cd ..
 
 # SideStore
-mv ./tmp/Payload/SideStore.app ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework
-./dylibify ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore.dylib
-rm ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore
-mv ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore.dylib ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore
-ldid -S"" ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/SideStore
-cp ./.github/sidelc/LCAppInfo.plist ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/
+mv ./tmp/Payload/SideStore.app ./Payload/GameCase.app/Frameworks/SideStoreApp.framework
+./dylibify ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore.dylib
+rm ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore
+mv ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore.dylib ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore
+ldid -S"" ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/SideStore
+cp ./.github/sidelc/LCAppInfo.plist ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/
 
 # inject zh-Hans localization into the SideStore bundle (upstream ships none)
-cp -r ./.github/sidelc/SideStoreApp-zh-Hans.lproj ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/zh-Hans.lproj
+cp -r ./.github/sidelc/SideStoreApp-zh-Hans.lproj ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/zh-Hans.lproj
 
 # storyboard .strings are not applied in this framework-as-app form, so
 # rewrite the display strings inside the compiled nibs directly
-python3 ./.github/sidelc/patch_nib_strings.py ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework ./.github/sidelc/nib_text_map.json
+python3 ./.github/sidelc/patch_nib_strings.py ./Payload/GameCase.app/Frameworks/SideStoreApp.framework ./.github/sidelc/nib_text_map.json
 
 # copy intents
-cp ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/Intents.intentdefinition ./Payload/LiveContainer.app/
-cp ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/ViewApp.intentdefinition ./Payload/LiveContainer.app/
-cp -r ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/Metadata.appintents ./Payload/LiveContainer.app/Metadata.appintents
-sed -i '' 's/9SideStore20RefreshAllAppsIntentV/16SideStoreSupport20RefreshAllAppsIntentV/g' ./Payload/LiveContainer.app/Metadata.appintents/extract.actionsdata
-sed -i '' 's/9SideStore26RefreshAllAppsWidgetIntentV/16SideStoreSupport26RefreshAllAppsWidgetIntentV/g' ./Payload/LiveContainer.app/Metadata.appintents/extract.actionsdata
+cp ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/Intents.intentdefinition ./Payload/GameCase.app/
+cp ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/ViewApp.intentdefinition ./Payload/GameCase.app/
+cp -r ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/Metadata.appintents ./Payload/GameCase.app/Metadata.appintents
+sed -i '' 's/9SideStore20RefreshAllAppsIntentV/16SideStoreSupport20RefreshAllAppsIntentV/g' ./Payload/GameCase.app/Metadata.appintents/extract.actionsdata
+sed -i '' 's/9SideStore26RefreshAllAppsWidgetIntentV/16SideStoreSupport26RefreshAllAppsWidgetIntentV/g' ./Payload/GameCase.app/Metadata.appintents/extract.actionsdata
 
 # AltWidgetExtension
-mv ./Payload/LiveContainer.app/Frameworks/SideStoreApp.framework/PlugIns/AltWidgetExtension.appex ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex
-/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.tiaoge.gamecase.LiveWidget"  ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/Info.plist
-/usr/libexec/PlistBuddy -c "Set :CFBundleExecutable LiveWidgetExtension"  ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/Info.plist
-mv ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/AltWidgetExtension ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension
+mv ./Payload/GameCase.app/Frameworks/SideStoreApp.framework/PlugIns/AltWidgetExtension.appex ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.tiaoge.gamecase.LiveWidget"  ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex/Info.plist
+/usr/libexec/PlistBuddy -c "Set :CFBundleExecutable LiveWidgetExtension"  ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex/Info.plist
+mv ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex/AltWidgetExtension ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension
 
 # Sign
 rm -r .zsign_cache
 find payloadlc/Payload -type d -name "_CodeSignature" -exec rm -r {} +
 
-ldid -S.github/sidelc/LiveWidgetExtension_adhoc.xml ./Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension
+ldid -S.github/sidelc/LiveWidgetExtension_adhoc.xml ./Payload/GameCase.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension
 
 # package
 zip -r "GameCase+SideStore.ipa" "Payload" -x "._*" -x ".DS_Store" -x "__MACOSX"

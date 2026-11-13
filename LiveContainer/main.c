@@ -6,7 +6,7 @@
 
 void* lcShared = 0;
 
-int LiveContainerMainC(int argc, char *argv[], char *envp[]) {
+int GameCaseMainC(int argc, char *argv[], char *envp[]) {
     const char *home = getenv("HOME");
 
     int (*lcMain)(int argc, char *argv[], char *envp[]) = 0;
@@ -34,8 +34,8 @@ int LiveContainerMainC(int argc, char *argv[], char *envp[]) {
     remove(path);
     
 loadlc:
-    lcShared = dlopen("@executable_path/Frameworks/LiveContainerShared.framework/LiveContainerShared", RTLD_LAZY|RTLD_GLOBAL);
-    lcMain = dlsym(lcShared, "LiveContainerMain");
+    lcShared = dlopen("@executable_path/Frameworks/GameCaseShared.framework/GameCaseShared", RTLD_LAZY|RTLD_GLOBAL);
+    lcMain = dlsym(lcShared, "GameCaseMain");
     __attribute__((musttail)) return lcMain(argc, argv, envp);
 }
 
@@ -43,7 +43,7 @@ loadlc:
 int main(int argc, char *argv[], char *envp[]) {
 
     if(lcShared == NULL) {
-        __attribute__((musttail)) return LiveContainerMainC(argc, argv, envp);
+        __attribute__((musttail)) return GameCaseMainC(argc, argv, envp);
     }
     int (*callAppMain)(int argc, char *argv[], char *envp[]) = dlsym(lcShared, "callAppMain");
     __attribute__((musttail)) return callAppMain(argc, argv, envp);

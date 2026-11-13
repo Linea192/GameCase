@@ -28,12 +28,12 @@ static NSDictionary *retrievedAppInfo;
 - (void)beginRequestWithExtensionContext:(NSExtensionContext *)context {
     extensionContext = context;
     retrievedAppInfo = [context.inputItems.firstObject userInfo];
-    // Return control to LiveContainerMain
+    // Return control to GameCaseMain
     CFRunLoopStop(CFRunLoopGetMain());
 }
 @end
 
-extern int LiveContainerMain(int argc, char *argv[]);
+extern int GameCaseMain(int argc, char *argv[]);
 static char **_envp, **_apple = NULL;
 int LiveProcessMain(int argc, char *argv[]) {
     // Let NSExtensionContext initialize, once it's done it will call CFRunLoopStop
@@ -97,7 +97,7 @@ int LiveProcessMain(int argc, char *argv[]) {
     }
 
     
-    return LiveContainerMain(argc, argv);
+    return GameCaseMain(argc, argv);
 }
 
 // this is our fake UIApplicationMain called from _xpc_objc_uimain (xpc_main)

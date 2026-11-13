@@ -15,9 +15,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "17413FB42D9C0BAE00F3F928"
-               BuildableName = "LiveContainerSwiftUI.framework"
-               BlueprintName = "LiveContainerSwiftUI"
+               BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
+               BuildableName = "GameCase.app"
+               BlueprintName = "GameCase"
                ReferencedContainer = "container:LiveContainer.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -29,6 +29,19 @@
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
       shouldAutocreateTestPlan = "YES">
+      <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "E1292BDF2DCA3B670065E12D"
+               BuildableName = "GameCaseSharedTests.xctest"
+               BlueprintName = "GameCaseSharedTests"
+               ReferencedContainer = "container:LiveContainer.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+      </Testables>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -40,6 +53,16 @@
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
       allowLocationSimulation = "YES">
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
+            BuildableName = "GameCase.app"
+            BlueprintName = "GameCase"
+            ReferencedContainer = "container:LiveContainer.xcodeproj">
+         </BuildableReference>
+      </BuildableProductRunnable>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
@@ -47,15 +70,16 @@
       savedToolIdentifier = ""
       useCustomWorkingDirectory = "NO"
       debugDocumentVersioning = "YES">
-      <MacroExpansion>
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "17413FB42D9C0BAE00F3F928"
-            BuildableName = "LiveContainerSwiftUI.framework"
-            BlueprintName = "LiveContainerSwiftUI"
+            BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
+            BuildableName = "GameCase.app"
+            BlueprintName = "GameCase"
             ReferencedContainer = "container:LiveContainer.xcodeproj">
          </BuildableReference>
-      </MacroExpansion>
+      </BuildableProductRunnable>
    </ProfileAction>
    <AnalyzeAction
       buildConfiguration = "Debug">

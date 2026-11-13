@@ -17,8 +17,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "E1292AE42DCA3A660065E12D"
-               BuildableName = "LiveProcess.appex"
-               BlueprintName = "LiveProcess"
+               BuildableName = "GameCaseProcess.appex"
+               BlueprintName = "GameCaseProcess"
                ReferencedContainer = "container:LiveContainer.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -31,8 +31,8 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
-               BuildableName = "LiveContainer.app"
-               BlueprintName = "LiveContainer"
+               BuildableName = "GameCase.app"
+               BlueprintName = "GameCase"
                ReferencedContainer = "container:LiveContainer.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -62,8 +62,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
-            BuildableName = "LiveContainer.app"
-            BlueprintName = "LiveContainer"
+            BuildableName = "GameCase.app"
+            BlueprintName = "GameCase"
             ReferencedContainer = "container:LiveContainer.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -81,8 +81,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "17DCE99C2C7067EC00731D42"
-            BuildableName = "LiveContainer.app"
-            BlueprintName = "LiveContainer"
+            BuildableName = "GameCase.app"
+            BlueprintName = "GameCase"
             ReferencedContainer = "container:LiveContainer.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

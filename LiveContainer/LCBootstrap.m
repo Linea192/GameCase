@@ -1434,7 +1434,7 @@ static void LCQuickBarInstall(void) {
 // 数据路径里的非 ASCII 字符弄坏（函数指针被未重定位数据占据后跳飞）。
 // 修法不动静息名：启动漏斗在算客体 HOME 之前把真实文件夹同目录改名为
 // ASCII 游玩名（客体 bundle id，被占则 .2/.3），客体全程面对真实 ASCII
-// 路径；宿主每次启动（LiveContainerMain，进库读任何容器之前）先做一遍
+// 路径；宿主每次启动（GameCaseMain，进库读任何容器之前）先做一遍
 // 回名扫描把处于换名态的夹改回静息名——回库必经宿主进程重拉，游玩中途
 // 断电/被杀停在游玩名的夹也在下次打开 GC 时自愈。符号链接别名不行：
 // 客体侧会把路径还原成真实路径，别名下照样崩（已实测否决）。
@@ -1589,18 +1589,18 @@ static NSString *GCPlayNameSwapToPlayName(NSString *dataRootPath, NSString *rest
 //
 // 宿主侧预盖层（掩盖进程交棒那一闪）：点开始 → runApp 派发 →
 // LCSharedUtils.launchToGuestApp 让系统自拉起本 App 并 SIGKILL 当前进程，
-// 新进程 LiveContainerMain → invokeAppMain 才装本盖层。SIGKILL 到客体场
+// 新进程 GameCaseMain → invokeAppMain 才装本盖层。SIGKILL 到客体场
 // 景激活之间两进程都没有可控窗口，系统只能拿「宿主最后一帧」与「客体场
 // 景第一帧」做切换 morph：入场快照未就绪时是纯黑帧 + 转圈，先就绪时是
 // 圆角卡片（内容即本盖层）浮在被虚化的库界面上——2026-11-11 竖屏复验录
 // 屏逐帧定案：几何修对后仅剩这一闪，两帧异常都出在这段无窗口区间，本
 // 盖层装得再早也够不着。修法在宿主侧：runApp 派发前由 LCLaunchPreCover
-// （LiveContainerSwiftUI）在宿主当前窗口全屏呈现与本盖层同图同构图的静
+// （GameCaseSwiftUI）在宿主当前窗口全屏呈现与本盖层同图同构图的静
 // 态封面（图走库侧 bannerResolution 同链，构图逐项同参；静态态 = 本盖
 // 层入场终态：封面 scale 1.14、罩/信息组满 alpha），成为宿主进程的最
 // 后一帧；morph 两侧同为满屏封面，一闪即被掩盖。宿主以 UserDefaults
 // 键 GCLaunchPreCoverPresented 告知新进程（与 selected 同一跨进程通
-// 道），标记在 LiveContainerMain 跳 invokeAppMain 前与宿主语言一并捕获
+// 道），标记在 GameCaseMain 跳 invokeAppMain 前与宿主语言一并捕获
 // 并消费（LCLaunchCoverCapturePreCoverFlag——invokeAppMain 内客体钩子
 // 会改写本进程偏好域，之后现读不可靠，与语言捕获同因同址），本盖层据
 // 此跳过罩/信息组入场淡入防交接亮度下沉；缓推与光带、几何/时机/撤盖
@@ -1611,7 +1611,7 @@ static NSString *GCPlayNameSwapToPlayName(NSString *dataRootPath, NSString *rest
 // +π/2 复现同一呈现，横屏宿主时客体场景在同一物理横屏连接、画布即窗
 // 口 bounds 恒等呈现。
 
-/// 宿主进程首选语言在 LiveContainerMain 跳 invokeAppMain 前捕获（此后客体钩子
+/// 宿主进程首选语言在 GameCaseMain 跳 invokeAppMain 前捕获（此后客体钩子
 /// 会改写本进程的 AppleLanguages，届时现读 preferredLanguages 会退化成客体
 /// 包语言——快捷栏语言修复同因）。仅供盖层提示文案按宿主语言查表。
 static NSString *lcLaunchHostLanguage;
@@ -1622,7 +1622,7 @@ static void LCLaunchCoverCaptureHostLanguage(void) {
 
 /// 「本次启动宿主侧已呈现预盖层」标记：宿主在 runApp 派发前写进
 /// UserDefaults.standard（与 selected 同一存储、同一跨进程通道），新进程
-/// 在 LiveContainerMain 跳 invokeAppMain 前与宿主语言一并捕获并消费
+/// 在 GameCaseMain 跳 invokeAppMain 前与宿主语言一并捕获并消费
 /// （一次性语义，捕获即删键）——invokeAppMain 内的客体钩子会改写本进程
 /// 偏好域，之后现读不可靠，故必须在彼处捕获（与语言捕获同因同址）。
 /// 键名与宿主侧 LCLaunchPreCover.presentedDefaultsKey 两侧同字面，勿改名。
@@ -1638,7 +1638,7 @@ static void LCLaunchCoverCapturePreCoverFlag(void) {
 /// 「宿主预盖层期间已收到手柄跳过请求」标记：宿主预盖层不收触摸、派发
 /// 后进程即被 SIGKILL，盖层期间的手柄按键在宿主侧只能落成跨进程请
 /// 求——宿主 LCLaunchPreCover 在预盖层期间监听到任意数字键新边沿时写
-/// 此键（与预盖层标记同一通道），新进程在 LiveContainerMain 与预盖层
+/// 此键（与预盖层标记同一通道），新进程在 GameCaseMain 与预盖层
 /// 标记同址捕获并消费（一次性语义，捕获即删键），本盖层上盖后立即按
 /// 点按同路兑现撤盖。键名与宿主侧 LCLaunchPreCover.gamepadSkipDefaultsKey
 /// 两侧同字面，勿改名。
@@ -1779,7 +1779,7 @@ static UIImage *LCLaunchCoverBundledImage(NSString *bundleId) {
     NSString *titleId = LCLaunchCoverTitleId(bundleId);
     if (!titleId) return nil;
     NSString *name = [NSString stringWithFormat:@"cover-%@", titleId];
-    NSString *fwPath = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/LiveContainerSwiftUI.framework"];
+    NSString *fwPath = [lcMainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/GameCaseSwiftUI.framework"];
     NSBundle *fwBundle = [NSBundle bundleWithPath:fwPath];
     NSMutableArray<NSBundle *> *bundles = [NSMutableArray array];
     if (fwBundle) [bundles addObject:fwBundle];
@@ -2668,10 +2668,10 @@ static void LCLaunchCoverInstall(NSString *bundlePath, NSString *bundleId, NSStr
     LCLaunchCoverHandler *handler = [LCLaunchCoverHandler sharedHandler];
     handler.title = displayName.length ? displayName : (bundleId ?: @"");
     LCLaunchCoverLog(@"==== 盖层会话开始 bundleId=%@ 标题=%@ ====", bundleId ?: @"", handler.title);
-    LCLaunchCoverLog(@"宿主侧预盖层标记=%@（LiveContainerMain 跳 invokeAppMain 前捕获并消费）",
+    LCLaunchCoverLog(@"宿主侧预盖层标记=%@（GameCaseMain 跳 invokeAppMain 前捕获并消费）",
                      lcLaunchPreCoverPresented ? @"有（交接语境）" : @"无（常规入场）");
     handler.preCoverPresented = lcLaunchPreCoverPresented;
-    LCLaunchCoverLog(@"宿主侧手柄跳过请求=%@（预盖层期间按键，LiveContainerMain 同址捕获并消费）",
+    LCLaunchCoverLog(@"宿主侧手柄跳过请求=%@（预盖层期间按键，GameCaseMain 同址捕获并消费）",
                      lcLaunchCoverGamepadSkipRequested ? @"有（上盖后立即兑现）" : @"无");
     handler.preCoverSkipRequested = lcLaunchCoverGamepadSkipRequested;
     // 首帧信号钩子必须赶在跳客体 main 前装好，才不会漏掉第一块 drawable
@@ -2797,8 +2797,8 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     if (![fm fileExistsAtPath:tweakLoaderPath]) {
         remove(tweakLoaderPath.UTF8String);
         NSString *bundlePath = NSBundle.mainBundle.bundlePath;
-        if([bundlePath hasSuffix:@"PlugIns/LiveProcess.appex"]) {
-            // traverse back to LiveContainer.app
+        if([bundlePath hasSuffix:@"PlugIns/GameCaseProcess.appex"]) {
+            // traverse back to GameCase.app
             bundlePath = bundlePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent;
         }
         NSString *target = [bundlePath stringByAppendingPathComponent:@"Frameworks/TweakLoader.dylib"];
@@ -3136,7 +3136,7 @@ static void exceptionHandler(NSException *exception) {
     }
 }
 
-int LiveContainerMain(int argc, char *argv[]) {
+int GameCaseMain(int argc, char *argv[]) {
     lcMainBundle = [NSBundle mainBundle];
     lcUserDefaults = NSUserDefaults.standardUserDefaults;
     
@@ -3346,8 +3346,8 @@ int LiveContainerMain(int argc, char *argv[]) {
         }
     }
     
-    void *LiveContainerSwiftUIHandle = dlopen("@executable_path/Frameworks/LiveContainerSwiftUI.framework/LiveContainerSwiftUI", RTLD_LAZY);
-    NSCAssert(LiveContainerSwiftUIHandle, @"%s", dlerror());
+    void *GameCaseSwiftUIHandle = dlopen("@executable_path/Frameworks/GameCaseSwiftUI.framework/GameCaseSwiftUI", RTLD_LAZY);
+    NSCAssert(GameCaseSwiftUIHandle, @"%s", dlerror());
     
     if(sideStoreExist) {
         void* sideStoreHandle = dlopen("@executable_path/Frameworks/SideStoreSupport.framework/SideStoreSupport", RTLD_LAZY);
@@ -3370,8 +3370,8 @@ int LiveContainerMain(int argc, char *argv[]) {
         dlopen("@executable_path/Frameworks/TweakLoader.dylib", RTLD_LAZY);
     }
 
-    int (*LiveContainerSwiftUIMain)(void) = dlsym(LiveContainerSwiftUIHandle, "main");
-    return LiveContainerSwiftUIMain();
+    int (*GameCaseSwiftUIMain)(void) = dlsym(GameCaseSwiftUIHandle, "main");
+    return GameCaseSwiftUIMain();
 
 }
 
