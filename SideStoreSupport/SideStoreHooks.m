@@ -37,6 +37,199 @@ static id SSSceneObserver;
 
 @end
 
+#pragma mark - Version footer visibility (My Apps tab only)
+
+// The version footer is only shown while the embedded SideStore's
+// "My Apps" tab is selected; it hides on the other four tabs. The tab is
+// identified by view-controller class (MyAppsViewController), never by tab
+// index, so a tab reorder cannot break the detection.
+static void *SSFooterTabObservationContext = &SSFooterTabObservationContext;
+static UITabBarController *SSObservedTabBarController;
+static NSTimer *SSFooterVisibilityTimer;
+
+static void SSUpdateVersionWindowVisibility(void);
+
+@interface SSVersionFooterObserver : NSObject
+@end
+
+@implementation SSVersionFooterObserver
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary *)change
+                       context:(void *)context
+{
+    if (context == SSFooterTabObservationContext) {
+        SSUpdateVersionWindowVisibility();
+    } else {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+    }
+}
+
+- (void)ssFooterVisibilityTimerFired:(NSTimer *)timer
+{
+    SSUpdateVersionWindowVisibility();
+}
+
+@end
+
+static SSVersionFooterObserver *SSSharedFooterObserver(void)
+{
+    static SSVersionFooterObserver *observer;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        observer = [SSVersionFooterObserver new];
+    });
+    return observer;
+}
+
+static BOOL SSSubtreeContainsClass(UIViewController *viewController, Class cls)
+{
+    if (!viewController || !cls) {
+        return NO;
+    }
+    if ([viewController isKindOfClass:cls]) {
+        return YES;
+    }
+    for (UIViewController *child in viewController.childViewControllers) {
+        if (SSSubtreeContainsClass(child, cls)) {
+            return YES;
+        }
+    }
+    return SSSubtreeContainsClass(viewController.presentedViewController, cls);
+}
+
+static void SSCollectTabBarControllers(UIViewController *viewController,
+                                       NSMutableArray<UITabBarController *> *out)
+{
+    if (!viewController) {
+        return;
+    }
+    if ([viewController isKindOfClass:UITabBarController.class]) {
+        [out addObject:(UITabBarController *)viewController];
+    }
+    for (UIViewController *child in viewController.childViewControllers) {
+        SSCollectTabBarControllers(child, out);
+    }
+    SSCollectTabBarControllers(viewController.presentedViewController, out);
+}
+
+// The embedded SideStore's tab bar controller is the one whose tabs contain
+// a MyAppsViewController; any other tab bar controller in the scene is not
+// SideStore's and is ignored.
+static UITabBarController *SSFindSideStoreTabBarController(UIWindowScene *windowScene)
+{
+    Class myAppsClass = PrivClass(MyAppsViewController);
+    if (!myAppsClass) {
+        return nil;
+    }
+    for (UIWindow *window in windowScene.windows) {
+        if ([window isKindOfClass:PassthroughWindow.class]) {
+            continue;
+        }
+        NSMutableArray<UITabBarController *> *candidates = [NSMutableArray array];
+        SSCollectTabBarControllers(window.rootViewController, candidates);
+        for (UITabBarController *tabBarController in candidates) {
+            for (UIViewController *tab in tabBarController.viewControllers) {
+                if (SSSubtreeContainsClass(tab, myAppsClass)) {
+                    return tabBarController;
+                }
+            }
+        }
+    }
+    return nil;
+}
+
+static BOOL SSIsMyAppsTabSelected(UITabBarController *tabBarController)
+{
+    Class myAppsClass = PrivClass(MyAppsViewController);
+    if (!tabBarController || !myAppsClass) {
+        return NO;
+    }
+    UIViewController *selected = tabBarController.selectedViewController;
+    if (!selected && tabBarController.selectedIndex < tabBarController.viewControllers.count) {
+        selected = tabBarController.viewControllers[tabBarController.selectedIndex];
+    }
+    return SSSubtreeContainsClass(selected, myAppsClass);
+}
+
+static void SSSetObservedTabBarController(UITabBarController *tabBarController)
+{
+    if (SSObservedTabBarController == tabBarController) {
+        return;
+    }
+    if (SSObservedTabBarController) {
+        [SSObservedTabBarController removeObserver:SSSharedFooterObserver()
+                                        forKeyPath:@"selectedViewController"
+                                           context:SSFooterTabObservationContext];
+        [SSObservedTabBarController removeObserver:SSSharedFooterObserver()
+                                        forKeyPath:@"selectedIndex"
+                                           context:SSFooterTabObservationContext];
+        SSObservedTabBarController = nil;
+    }
+    if (tabBarController) {
+        // Held strongly so the KVO registration can never outlive the
+        // observed object; the reconciliation pass below drops the reference
+        // as soon as the controller is no longer the live one, so this
+        // cannot pin SideStore's UI after it goes away.
+        SSObservedTabBarController = tabBarController;
+        [tabBarController addObserver:SSSharedFooterObserver()
+                           forKeyPath:@"selectedViewController"
+                              options:0
+                              context:SSFooterTabObservationContext];
+        [tabBarController addObserver:SSSharedFooterObserver()
+                           forKeyPath:@"selectedIndex"
+                              options:0
+                              context:SSFooterTabObservationContext];
+    }
+}
+
+static void SSUpdateVersionWindowVisibility(void)
+{
+    if (SSVersionWindows.count == 0) {
+        return;
+    }
+    UITabBarController *tabBarController = nil;
+    for (UIWindow *window in SSVersionWindows.allValues) {
+        UIWindowScene *windowScene = window.windowScene;
+        if ([windowScene isKindOfClass:UIWindowScene.class]) {
+            tabBarController = SSFindSideStoreTabBarController(windowScene);
+            if (tabBarController) {
+                break;
+            }
+        }
+    }
+    // If SideStore rebuilt its view hierarchy (or its UI went away), the
+    // previously observed controller is stale: detach from it and attach to
+    // the current one instead.
+    if (SSObservedTabBarController != tabBarController) {
+        SSSetObservedTabBarController(tabBarController);
+    }
+    BOOL myAppsSelected = SSIsMyAppsTabSelected(tabBarController);
+    for (UIWindow *window in SSVersionWindows.allValues) {
+        if (window.hidden == myAppsSelected) {
+            window.hidden = !myAppsSelected;
+        }
+    }
+}
+
+static void SSEnsureFooterVisibilityTracking(void)
+{
+    if (SSFooterVisibilityTimer) {
+        return;
+    }
+    // KVO on the tab bar controller gives instant updates on tab switches;
+    // this timer is the reconciliation fallback: it picks up the controller
+    // when SideStore's UI appears after the footer window was installed,
+    // and re-attaches if SideStore rebuilds its view hierarchy.
+    SSFooterVisibilityTimer = [NSTimer timerWithTimeInterval:0.5
+                                                      target:SSSharedFooterObserver()
+                                                    selector:@selector(ssFooterVisibilityTimerFired:)
+                                                    userInfo:nil
+                                                     repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:SSFooterVisibilityTimer forMode:NSRunLoopCommonModes];
+}
+
 @implementation UNUserNotificationCenter(SideStoreHooks)
 
 - (void)lc_addNotificationRequest:(UNNotificationRequest*)request
@@ -190,9 +383,14 @@ static void SSInstallVersionWindow(UIWindowScene *windowScene)
 
     window.windowLevel = UIWindowLevelAlert;
 
-    window.hidden = NO;
-
     SSVersionWindows[identifier] = window;
+
+    // Start hidden; the visibility pass reveals the footer only while
+    // SideStore's My Apps tab is selected (initial state follows whichever
+    // tab SideStore opens on), and tracking keeps it following tab switches.
+    window.hidden = YES;
+    SSEnsureFooterVisibilityTracking();
+    SSUpdateVersionWindowVisibility();
 }
 
 
