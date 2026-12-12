@@ -1,0 +1,58 @@
+name: Build GameCase IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout GameCase
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Select Xcode
+        run: xcodebuild -version
+
+      - name: Resolve dependencies
+        run: |
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project GameCase.xcodeproj
+
+      - name: Build unsigned IPA
+        run: |
+          xcodebuild \
+            -project GameCase.xcodeproj \
+            -scheme GameCase \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            clean build
+
+      - name: Package IPA
+        run: |
+          APP="build/Build/Products/Release-iphoneos/GameCase.app"
+
+          test -d "$APP"
+
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+
+          cd build
+          zip -qr GameCase-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameCase-unsigned-IPA
+          path: build/GameCase-unsigned.ipa
+          retention-days: 14
